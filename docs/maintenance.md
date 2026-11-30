@@ -340,6 +340,7 @@ go build ./... && go vet ./... && gofmt -l . && go test -race -count=1 ./...
 | 重复的历史几乎不耗时 | `TestRepeatedHistoryIsCheap`（见 design.md §7.8） |
 | 不可能含密钥的短字符串不进检测 | `TestShortUnitsAreNotScanned`（见 design.md §4.2 第 6 条） |
 | 命中率口径跨厂商一致 | `TestHitRate`、`TestUsageLoggedSSE`（Anthropic 不会算出 266666%） |
+| 命中率不会误报 100% | `TestHitRateString`、`TestUsageStopsAt100`、`TestUsageFullHit`（截断不四舍五入） |
 | `scan_ms` 不包含读取与解压 | `TestReadAndScanAreSeparate` |
 | 切分扫描不会漏掉跨切口的密钥 | `TestChunkCoversEveryPosition`、`TestChunkedMatchesUnchunked`、`TestChunkingKeepsOrdinarySecrets` |
 | 超长块（PEM 等）不切分 | `TestOversizedBlockIsNotChunked`（见 design.md §11.3） |

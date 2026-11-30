@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -191,10 +190,14 @@ func (s *Server) modifyResponse(resp *http.Response) error {
 			if i.Empty() {
 				return
 			}
+			// cache_miss is the number of tokens no cache served, reported
+			// next to the rate so a "100%" can be checked against the raw
+			// counts instead of trusted.
 			attrs := []any{
 				"caller", shortID(st.caller.ID()), "adapter", st.a.ID, "model", i.Model,
 				"input_tokens", i.InputTokens, "cached_tokens", i.CachedTokens,
-				"output_tokens", i.OutputTokens, "cache_hit", fmt.Sprintf("%.1f%%", 100*i.HitRate()),
+				"cache_miss", i.CacheMiss(), "output_tokens", i.OutputTokens,
+				"cache_hit", i.HitRateString(),
 			}
 			if i.CacheWriteTokens > 0 {
 				attrs = append(attrs, "cache_write_tokens", i.CacheWriteTokens)

@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
+	"strconv"
 	"sync"
 )
 
@@ -45,6 +47,40 @@ func (i Info) HitRate() float64 {
 		return 0
 	}
 	return float64(i.CachedTokens) / float64(i.InputTokens)
+}
+
+// hitRateDigits is the precision a logged hit rate carries. One decimal was
+// not enough: 466432 of 466553 is 99.974%, which rounds to "100.0%" and reads
+// as a perfect hit.
+const hitRateDigits = 3
+
+// HitRateString formats the hit rate for the log.
+//
+// The value is truncated, never rounded. A hit rate that is rounded up can
+// print 100.000% while a thousand tokens were still billed, which is exactly
+// the confusion this field exists to avoid: 999999 of 1000000 has to say
+// 99.999%, not 100.000%. Only a complete hit prints "100%", so 100% and
+// "just short of 100%" are always visibly different.
+func (i Info) HitRateString() string {
+	r := i.HitRate()
+	if i.InputTokens > 0 && i.CachedTokens >= i.InputTokens {
+		return "100%"
+	}
+	unit := math.Pow(10, hitRateDigits)
+	truncated := math.Floor(100*r*unit) / unit
+	return strconv.FormatFloat(truncated, 'f', hitRateDigits, 64) + "%"
+}
+
+// CacheMiss returns the input tokens no cache served, or -1 when the provider
+// reported no accounting at all.
+func (i Info) CacheMiss() int64 {
+	if i.InputTokens <= 0 {
+		return -1
+	}
+	if miss := i.InputTokens - i.CachedTokens; miss > 0 {
+		return miss
+	}
+	return 0
 }
 
 // wire is the union of the response shapes keycordon sees. Every field is

@@ -874,6 +874,7 @@ injected = caller.vault 非空（历史中曾有占位符） 或 本轮发生替
 - 集成测试：用固定主密钥，模拟代理重启，断言重启前后同一密钥的占位符相同；且注入说明的决策不因重启而翻转（7.4）。
 - 日志：`log.usage: true` 时每个响应多打一行 `upstream usage`，把 `input_tokens` / `cached_tokens` / `output_tokens` 和命中率摊开（实现在 `internal/usage`，只读不写，不改响应字节）。默认关闭：平时是噪音，只有在查缓存时才开。上面那三个厂商字段都已解析，流式响应从 SSE 事件里累加。
 - 口径统一：`input_tokens` 对所有厂商都是**含缓存**的完整输入。OpenAI 与 Gemini 本来就是；Anthropic 的 `input_tokens` 只算未命中部分，所以在 `Merge` 里加上 `cache_read_input_tokens` 与 `cache_creation_input_tokens`。不这样做，一个缓存很好的 Claude 请求会算出 266666% 的命中率。
+- 精度与截断：`cache_hit` 保留三位小数且**只截断不四舍五入**。466432 / 466553 = 99.974%，一位小数会写成 `100.0%`、三位四舍五入也会（999999 / 1000000 会变成 `100.000%`），都读起来像完全命中。只有真正完全命中才输出 `100%`（不带小数），所以“满分”与“差一点”永远可分辨。`cache_miss` 给出没被缓存服务的 token 数，用来直接核对命中率，厂商没报账目时为 -1。由 `TestHitRateString`、`TestUsageStopsAt100`、`TestUsageFullHit` 守住。
 - 实测：接入真实上游后查看厂商返回的缓存命中字段（Anthropic 的 `usage.cache_read_input_tokens`、OpenAI 的 `usage.prompt_tokens_details.cached_tokens`、Gemini 的 `usageMetadata.cachedContentTokenCount`），要求第 2 轮起命中率与「客户端直连」时基本一致。这一项是 M2 的验收项，不通过不能发布。
 
 ### 7.8 已发送文本的形态冻结（7.2 #7b 的实现）

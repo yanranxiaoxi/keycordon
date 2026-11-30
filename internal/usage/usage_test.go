@@ -79,6 +79,33 @@ func TestHitRate(t *testing.T) {
 	}
 }
 
+// TestHitRateString covers the reason a single decimal was not enough: 466432
+// of 466553 is 99.974%, which prints as "100.0%" and reads as a perfect hit.
+func TestHitRateString(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		in   Info
+		want string
+		miss int64
+	}{
+		{"almost all cached", Info{InputTokens: 466553, CachedTokens: 466432}, "99.974%", 121},
+		{"complete hit", Info{InputTokens: 1000, CachedTokens: 1000}, "100%", 0},
+		{"complete hit, big", Info{InputTokens: 466553, CachedTokens: 466553}, "100%", 0},
+		{"partial", Info{InputTokens: 16104, CachedTokens: 13568}, "84.252%", 2536},
+		{"no cache", Info{InputTokens: 500, CachedTokens: 0}, "0.000%", 500},
+		{"rounded up to 99.9999", Info{InputTokens: 1000000, CachedTokens: 999999}, "99.999%", 1},
+		{"no accounting", Info{}, "0.000%", -1},
+		{"cached over input", Info{InputTokens: 10, CachedTokens: 20}, "100%", 0},
+	} {
+		if got := c.in.HitRateString(); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+		if got := c.in.CacheMiss(); got != c.miss {
+			t.Errorf("%s: miss %d want %d", c.name, got, c.miss)
+		}
+	}
+}
+
 // readAll drives the watcher the way the proxy does: through Read until EOF.
 func readAll(t *testing.T, body string, chunk int) Info {
 	t.Helper()

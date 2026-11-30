@@ -149,7 +149,7 @@ limits:
 
 ```json
 {"msg":"upstream usage","caller":"ca1c2450e","adapter":"openai-chat","model":"gpt-4o",
- "input_tokens":2000,"cached_tokens":1920,"output_tokens":51,"cache_hit":"96.0%"}
+ "input_tokens":2000,"cached_tokens":1920,"cache_miss":80,"output_tokens":51,"cache_hit":"96.000%"}
 ```
 
 容器里配置文件是打进镜像的，想临时开启不必重建镜像：`KEYCORDON_LOG_LEVEL=debug`、`KEYCORDON_LOG_USAGE=1`（环境变量优先于配置文件）。
@@ -164,6 +164,8 @@ limits:
 | Gemini | `usageMetadata.promptTokenCount` | `usageMetadata.cachedContentTokenCount` |
 
 Anthropic 的 `input_tokens` 只算**未命中缓存**的那部分，一个缓存很好的 Claude 请求会是 `input_tokens=18` 对 `cache_read_input_tokens=48000`，直接相除会得出 266666%。所以它先被加总成和 OpenAI 一样的口径，`cache_hit` 才意义一致。发生过缓存写入时会多一个 `cache_write_tokens` 字段。
+
+`cache_hit` 保留三位小数且**只截断不进位**：命中 466432 / 466553 是 99.974%，四舍五入会写成 `100.0%`，看起来像完全命中。只有真正完全命中才输出 `100%`（不带小数），所以「满分」和「差一点」永远能分辨。`cache_miss` 是没被缓存服务的 token 数，用来直接核对 `cache_hit` 是否可信；厂商没报账目时为 -1。
 
 流式响应从各个 SSE 事件里累加，所以 `cached_tokens` 为 0 就意味着这一轮缓存没命中。只读不写，响应字节不受影响。
 

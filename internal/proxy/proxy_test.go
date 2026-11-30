@@ -420,8 +420,9 @@ func TestUsageLogged(t *testing.T) {
 	}
 	do(t, "POST", ps.URL+"/v1/chat/completions",
 		[]byte(`{"messages":[{"role":"user","content":"`+ghToken+` please"}]}`), nil)
+	// 1920 of 2000 is a clean 96%, and the miss is reported beside it.
 	for _, want := range []string{"upstream usage", "model=gpt-4o", "input_tokens=2000", "cached_tokens=1920",
-		"output_tokens=51", "cache_hit=96.0%"} {
+		"cache_miss=80", "output_tokens=51", "cache_hit=96.000%"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("usage line lacks %q: %s", want, logs.String())
 		}
@@ -430,6 +431,47 @@ func TestUsageLogged(t *testing.T) {
 
 // TestUsageLoggedSSE reads the accounting out of a stream, which is where
 // every provider reports it for streaming responses.
+// TestUsageStopsAt100 pins the reason the precision was raised: a hit rate
+// that only rounds up to 100 must not print as 100.
+func TestUsageStopsAt100(t *testing.T) {
+	ps, up, logs := newProxyLog(t, func(c *config.Config) { c.Log.Usage = true })
+	up.handler = func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"model":"m","usage":{"prompt_tokens":466553,"completion_tokens":121,` +
+			`"prompt_tokens_details":{"cached_tokens":466432}}}`))
+	}
+	do(t, "POST", ps.URL+"/v1/chat/completions",
+		[]byte(`{"messages":[{"role":"user","content":"`+ghToken+` please"}]}`), nil)
+
+	line := logs.String()
+	for _, want := range []string{"cache_hit=99.974%", "cache_miss=121"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("usage line lacks %q: %s", want, line)
+		}
+	}
+	if strings.Contains(line, "cache_hit=100") {
+		t.Errorf("a 99.974%% hit printed as 100: %s", line)
+	}
+}
+
+// TestUsageFullHit is the other side: a genuine complete hit still says 100.
+func TestUsageFullHit(t *testing.T) {
+	ps, up, logs := newProxyLog(t, func(c *config.Config) { c.Log.Usage = true })
+	up.handler = func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"model":"m","usage":{"prompt_tokens":1000,"completion_tokens":5,` +
+			`"prompt_tokens_details":{"cached_tokens":1000}}}`))
+	}
+	do(t, "POST", ps.URL+"/v1/chat/completions",
+		[]byte(`{"messages":[{"role":"user","content":"`+ghToken+` please"}]}`), nil)
+	line := logs.String()
+	for _, want := range []string{"cache_hit=100%", "cache_miss=0"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("usage line lacks %q: %s", want, line)
+		}
+	}
+}
+
 func TestUsageLoggedSSE(t *testing.T) {
 	ps, up, logs := newProxyLog(t, func(c *config.Config) { c.Log.Usage = true })
 	up.handler = func(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -451,9 +493,10 @@ func TestUsageLoggedSSE(t *testing.T) {
 	}
 	// Anthropic's input_tokens (18) excludes the cache read (48000) and the
 	// cache write (1024), so the whole input is 49042 and the cache covers
-	// 97.9% of it. Dividing by 18 would report 266666%.
+	// 97.875% of it. Dividing by 18 would report 266666%.
 	for _, want := range []string{"upstream usage", "model=claude-sonnet-4-5", "input_tokens=49042",
-		"cached_tokens=48000", "cache_write_tokens=1024", "output_tokens=220", "cache_hit=97.9%"} {
+		"cached_tokens=48000", "cache_write_tokens=1024", "cache_miss=1042",
+		"output_tokens=220", "cache_hit=97.875%"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("usage line lacks %q: %s", want, logs.String())
 		}
