@@ -155,10 +155,14 @@ response:
 ---
 # Muse Code CLI's own endpoints (CLIProxyAPI /muse-code/*). CPA forwards the
 # body to Meta verbatim, and the routes are POST /search and POST
-# /browser_open: a query and a page to open, both user text. The body shape
-# is Meta's, not documented, and only a few hundred bytes, so every string is
-# scanned rather than a guessed field list. Scanning all of a body this small
-# costs nothing and cannot miss a field the guess got wrong.
+# /browser_open: a query and a page to open, both user text.
+#
+# full-scan exception: Meta's request shape has no public documentation. Only
+# `q` is known, from a CLIProxyAPI test fixture, so a `fields` list would be a
+# guess and a wrong guess is a silent miss. The body is a few hundred bytes,
+# so scanning all of it costs nothing. Once the real shape is known, switch to
+# `extends: [_prompt_only]` with a `fields` list, add a replay fixture, and
+# remove the row from design.md 4.7.1.
 id: muse-code
 match:
   - method: POST

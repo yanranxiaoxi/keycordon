@@ -106,6 +106,7 @@ limits:
 | `/v1/responses`、`/v1/responses/compact`、`/backend-api/codex/responses` | ✅ `openai-responses` | 另含 Vertex 上的 Claude `rawPredict` |
 | `gemini` 的 `:generateContent`、`:streamGenerateContent`、`:countTokens` | ✅ `gemini` | 另含 `:embedContent`、`:batchEmbedContents`、Vertex 路径 |
 | `/v1beta/interactions`（`model` 与 `agent` 两种请求） | ✅ `interactions` | 全字段扫描，两种请求都覆盖 |
+| Muse Code 的 `/muse-code/search`、`/browser_open` | ✅ `muse-code` | 上游格式未公开，按全字段扫描；这类例外都记在 [docs/design.md](docs/design.md) §4.7.1，格式已知时可直接改成字段白名单 |
 | `openai-image` / `openai-video` | ✅ `openai-images` / `openai-videos` | |
 | `openai-speech` | ✅ `openai-audio-speech` / `openai-audio-transcription` | 另含 `POST /v1/tts`（xAI 自有字段） |
 | `codex` / `antigravity` | ✅ | 两者最终都走 `/v1internal:*` 与 `/backend-api/codex/*`；keycordon 的 `gemini-cli`、`openai-responses` 已覆盖。也覆盖 Ollama 原生接口 |

@@ -553,6 +553,25 @@ response:
 
 **为什么不用 `scan: all_strings`**：这些端点的请求体里常有 base64 图片、音频、大段 embedding 输入数组，全扫既浪费又容易误报。用 `fields` 白名单在适配器里显式声明，比在 `frozen` 里排除更容易审查。
 
+### 4.7.1 全字段扫描的例外清单
+
+`scan: all_strings` 是默认，它在两种情况下是「知道字段表也不用」：
+完整对话协议（字段多、都可能带用户内容），以及请求体很小的中转类端点。
+但有一类是**因为不知道格式**才全扫的，那是技术债：它安全，但成本高于必要，
+且上游一旦改字段，我们无从发现。下表逐条记录这些例外，以便将来知道格式后能直接改成 `fields`。
+
+| 适配器 | 端点 | 为什么全扫 | 知道格式后怎么改 |
+|---|---|---|---|
+| `muse-code` | `POST /muse-code/search`、`POST /muse-code/browser_open` | Meta 的自有格式，无公开文档。仅从 CLIProxyAPI 的测试里知道 `search` 至少有 `q`，但完整字段集（是否还有 `locale`、`count`、`filters` 等）不知道 | 补上 `fields` 白名单并改成 `extends: [_prompt_only]`；必须同时把真实请求体录成回放用例，否则无法证明白名单没漏 |
+
+完整对话协议（`openai-chat`、`openai-responses`、`anthropic-messages`、`gemini`、
+`ollama-*`、`interactions`、`anthropic-batches` 等）不在此表：它们的字段本身就是用户内容，
+全扫是正确设计而非妥协，理由见 §4.2 与上一段。
+
+新增一个全扫例外时，在适配器 YAML 里写 `# full-scan exception: <原因>`（便于 `grep`），
+并在此表补一行。两处都写是有意的：YAML 里那一行跟着代码走，
+表格跟着文档走，只看其中一个都会漏。
+
 ### 4.8 multipart 端点的文本 part 处理
 
 `/images/edits`、`/audio/transcriptions`、`/audio/translations` 用 `multipart/form-data`。适配器声明 `content_type: json_or_multipart` 和 `multipart_text_fields: [prompt]` 时：

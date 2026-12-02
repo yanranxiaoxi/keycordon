@@ -3,6 +3,7 @@ package protocol
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -124,5 +125,72 @@ match:
 	}
 	if _, err := Load(Options{Enabled: []string{"nope"}}); err == nil {
 		t.Fatal("unknown enabled adapter accepted")
+	}
+}
+
+// fullScanExceptions are the adapters that scan every string because the
+// provider's request shape is not known, not because full scanning is the
+// right design. They are recorded in design.md 4.7.1 and marked with a
+// "full-scan exception:" comment in their YAML.
+//
+// A new entry here must come with a row in that table: full scanning is safe
+// but costs more than it needs to, and the whole point of the record is that
+// someone can switch it to a `fields` list the day the shape is known.
+var fullScanExceptions = map[string]bool{
+	"muse-code": true,
+}
+
+func TestFullScanExceptionsAreRecorded(t *testing.T) {
+	r, err := Load(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := os.ReadFile("../../docs/design.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the 4.7.1 section counts: appendix B also has a row per adapter,
+	// and matching there would hide a missing 4.7.1 record.
+	design := string(doc)
+	start := strings.Index(design, "### 4.7.1 ")
+	end := strings.Index(design[start:], "### 4.8 ")
+	if start < 0 || end < 0 {
+		t.Fatal("design.md 4.7.1 section not found")
+	}
+	section := design[start : start+end]
+
+	for _, a := range r.Adapters() {
+		if a.Scan != ScanAllStrings {
+			continue
+		}
+		recorded := strings.Contains(section, "| `"+a.ID+"` |")
+		if fullScanExceptions[a.ID] {
+			if !recorded {
+				t.Errorf("%s is a full-scan exception with no row in design.md 4.7.1", a.ID)
+			}
+			continue
+		}
+		// Everything else is a conversation protocol, where scanning all
+		// strings is the design (design.md 4.2), not a compromise. Guard the
+		// list from silently growing into one though: each exception has to
+		// be added here on purpose.
+		if recorded {
+			t.Errorf("%s has a 4.7.1 row but is not in fullScanExceptions", a.ID)
+		}
+	}
+}
+
+// TestExceptionYAMLIsMarked keeps the marker next to the code, so grepping
+// the rule set finds the same list the design doc holds.
+func TestExceptionYAMLIsMarked(t *testing.T) {
+	data, err := os.ReadFile("protocols/30-prompt-only.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := range fullScanExceptions {
+		if !strings.Contains(string(data), "# full-scan exception:") {
+			t.Errorf("%s: no \"full-scan exception:\" marker in 30-prompt-only.yaml", id)
+		}
+		_ = id
 	}
 }
