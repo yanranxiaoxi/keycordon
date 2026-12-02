@@ -116,7 +116,7 @@ testdata/protocols/     # 每种协议录制的请求 / 非流式响应 / SSE �
 
 | 依赖 | 用途 | 说明 |
 |---|---|---|
-| `github.com/betterleaks/betterleaks/v2` | 检测引擎 | 钉死具体版本（当前 `v2.0.0-rc.9`），只用 `config`、`scan`、`rules`、`report` 四个包 |
+| `github.com/betterleaks/betterleaks/v2` | 检测引擎 | 钉死具体版本（当前 `v2.0.0-rc.16`），只用 `config`、`scan`、`rules`、`report` 四个包 |
 | `github.com/klauspost/compress` | gzip / zstd 解压 | betterleaks 和 CPA 同类选型 |
 | `github.com/andybalholm/brotli` | br 解压 | 可选 |
 | `gopkg.in/yaml.v3` | 配置 | — |
@@ -331,7 +331,7 @@ type Detector interface {
 
 ```toml
 title = "keycordon"
-minVersion = "v2.0.0-rc.9"
+minVersion = "v2.0.0-rc.16"
 
 [extend]
 useDefault = true
@@ -1423,8 +1423,9 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 | `ws-unsupported` | WebSocket 升级到 `/responses`、`/v1/realtime*`、`/live`、`BidiGenerateContent`、`/v1/tunnel` | 不支持 | M5 | 按 `unsupported_ai_policy` 处理（默认 501、426） |
 | `xai-tts` | `POST /tts` | 是（只扫 `text` / `input`） | P1 | xAI 自己的 TTS，字段是 `text`、`voice_id`、`language`，不是 OpenAI 的 `input`；CPA 暴露为 `POST /v1/tts` |
 | `codex-alpha-search` | `POST /alpha/search`、`/backend-api/codex/alpha/search` | 是（只扫 `commands`） | P1 | Codex 独立搜索端点，用户查询在 `commands.search_query[].q`；`id`/`model`/`prompt_cache_key` 冻结 |
+| `muse-code` | `POST /muse-code/search`、`POST /muse-code/browser_open` | 是（全字段） | P1 | Muse Code CLI 的自有端点，CPA 把 body 原样转给 Meta。请求体形状未公开、只有几百字节，因此扫全部字符串而不是猜字段表；`GET /muse-code/config`、`/models` 无 body，仍透传 |
 | `openai-realtime-http` | `POST/GET /realtime*` | 不支持 | — | Realtime 控制端点（`sessions`、`calls`、`client_secrets`、`translations`、`hangup` 等）按 `unsupported_ai_policy` 处理 |
-| — | `GET /models`、`GET /models/{m}`、`/healthz`、OAuth 回调、管理接口、`/v1/files*`、`/v1/batches*`、`/v1/tunnel`、`GET /videos/{id}` 等查询类 | 否 | — | 未登记，原样透传 |
+| — | `GET /models`、`GET /models/{m}`、`/healthz`、OAuth 回调、管理接口、`/v1/files*`、`/v1/batches*`、`/v1/tunnel`、`GET /videos/{id}`、`GET /videos/{id}/content` 等查询类 | 否 | — | 未登记，原样透传 |
 
 说明：
 

@@ -1,7 +1,7 @@
 # keycordon rules. Extends the betterleaks default rule set with patterns
 # that matter for AI conversation traffic but that the defaults miss.
 title = "keycordon"
-minVersion = "v2.0.0-rc.9"
+minVersion = "v2.0.0-rc.16"
 
 [extend]
 useDefault = true

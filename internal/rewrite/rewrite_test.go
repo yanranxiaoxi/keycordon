@@ -370,6 +370,38 @@ func TestPromptOnlyFields(t *testing.T) {
 	}
 }
 
+// TestMuseCodeScansEveryField: the Muse Code relays send Meta's own body,
+// whose shape is undocumented. Every string is scanned so a field the guess
+// would have missed is still covered.
+func TestMuseCodeScansEveryField(t *testing.T) {
+	for _, path := range []string{"/muse-code/search", "/muse-code/browser_open"} {
+		a := adapter(t, path)
+		raw := []byte(`{"q":"find ` + ghToken + `","url":"https://x.test/?t=` + ghToken + `",` +
+			`"model":"mused","id":"abc123"}`)
+		res, err := newRW(true).JSON(context.Background(), a, raw, caller())
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		out := string(res.Body)
+		if strings.Contains(out, ghToken) {
+			t.Errorf("%s: a key survived: %s", path, out)
+		}
+		if res.Count() < 2 {
+			t.Errorf("%s: replaced %d, want at least 2 (q and url)", path, res.Count())
+		}
+		// The notice has no place in Meta's body, and adding one would
+		// change a payload the CLI sends verbatim.
+		if res.Injected {
+			t.Errorf("%s: notice injected into a body with no system prompt", path)
+		}
+		for _, keep := range []string{`"model":"mused"`, `"id":"abc123"`} {
+			if !strings.Contains(out, keep) {
+				t.Errorf("%s: %s should be frozen, body: %s", path, keep, out)
+			}
+		}
+	}
+}
+
 func TestDataURISkipped(t *testing.T) {
 	a := adapter(t, "/v1/chat/completions")
 	raw := []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + strings.Repeat("Zx8Kq2Lm9Pw4Rt7Y", 8) + `"}}]}]}`)

@@ -41,10 +41,10 @@ keycordon 有三个外部依赖面会持续变化，任何一个落后都会导�
 
 | 项 | 值 | 位置 |
 |---|---|---|
-| 依赖版本 | `v2.0.0-rc.9` | [go.mod](../go.mod) |
-| 规则文件声明的最低版本 | `v2.0.0-rc.9` | [proxy.toml](../internal/detector/rules/proxy.toml) 的 `minVersion` |
+| 依赖版本 | `v2.0.0-rc.16` | [go.mod](../go.mod) |
+| 规则文件声明的最低版本 | `v2.0.0-rc.16` | [proxy.toml](../internal/detector/rules/proxy.toml) 的 `minVersion` |
 | 自定义规则 | 7 条 | 同上 |
-| 评估集用例 | 40 条 | [testdata/eval.json](../internal/detector/testdata/eval.json) |
+| 评估集用例 | 41 条 | [testdata/eval.json](../internal/detector/testdata/eval.json) |
 | 质量门槛 | precision ≥ 0.95、recall ≥ 0.95 | [eval_test.go](../internal/detector/eval_test.go) |
 
 **基线必须和上面三个数一致**。升级后如果变了，更新这张表。
@@ -126,7 +126,7 @@ go test ./internal/detector -bench BenchmarkScan100KB -benchtime 100x
 
 | 项 | 值 |
 |---|---|
-| 登记的适配器 | 26 个（不含 3 个抽象基类） |
+| 登记的适配器 | 27 个（不含 3 个抽象基类） |
 | 定义位置 | [internal/protocol/protocols/](../internal/protocol/protocols/) |
 | 端点全表 | [design.md 附录 B](design.md) |
 | 路由测试 | [registry_test.go](../internal/protocol/registry_test.go) |
@@ -302,6 +302,7 @@ git log --oneline -30 -- internal/redact internal/masking internal/gateway
 |---|---|---|---|---|
 | 2026-11-23 | `v2.0.0-rc.9` | 24 | `41ff2dd` | 初次审查；借鉴 5 项并实现；新增 `veto`、`sent` 缓存、评估集 |
 | 2026-11-24 | `v2.0.0-rc.9` | 26 | `41ff2dd` | 对照 cpa-reductant + CPA 路由表；补 `xai-tts`、`codex-alpha-search`、Realtime 全匹配、`/v1/tunnel` |
+| 2026-12-02 | `v2.0.0-rc.9` → `v2.0.0-rc.16` | 26 → 27 | `d381aaa` | 升 betterleaks 到 rc.16（新增 11 条规则，无删除），评估集加智谱 `zhipu-api-key` 用例，precision/recall 仍 1.000；CPA 新增 `/muse-code/search` 与 `/browser_open`（未登记，已补）；magpie 无新能力可借鉴 |
 
 **记录模板**：
 

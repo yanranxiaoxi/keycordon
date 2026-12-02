@@ -180,10 +180,10 @@ keycordon 目前只有 7 条规则的 `[[rules.tests]]` 和少量 Go 单测。�
 
 ### 6.1 实现后的实测
 
-评估集 33 条用例（16 个必须命中的值、17 个必须原样保留的值）：
+评估集当前 41 条用例，precision / recall 均 1.000：
 
 ```text
-precision 1.000  recall 1.000  (tp=16 fp=0 fn=0)
+precision 1.000  recall 1.000  (tp=21 fp=0 fn=0)
 ```
 
 3.2 表格里那 8 条误报全部消失，同时 3.1 的三轮前缀测试通过。
@@ -199,5 +199,10 @@ precision 1.000  recall 1.000  (tp=16 fp=0 fn=0)
 - 少量 schema 关键字（`password`、`string`、`required` 等）
 
 **纯字母的值现在会被替换**（`数据库密码是 correcthorsebattery` → 命中），这是与英文规则 `nl-credential-mention` 的有意差异：代码里不会有人把变量叫「密码」，所以中文标签的误报率天然低得多。英文规则仍保留「必须含符号或混合大小写+数字」的限制，否则几乎每句含 password 的英文都会误报。
+
+### 6.3 2026-12-02 复查
+
+上游 `d381aaa`。这段时间 magpie 的 `internal/redact` 没有能力变化，只有 `internal/gateway` 的一个合并 commit 补了测试：它原本只验证 LAN 上的 chat 会被遮蔽，现在把“所有会发送用户文本的路由”都列成表逐个验证。
+我们对照那张路由表逐条核了自己的覆盖（`/v1/chat/completions`、`/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1beta/...:generateContent`、`/v1/embeddings`、`/v1/rerank`、`/api/chat`、`/api/generate`），**全部已覆盖**，尤其是不带 `/v1` 前缀的写法（我们用 `path_suffix`）。没有新能力可借鉴。
 
 magpie 最值得学的是它**对误报的工程化处理**：每一条规则旁边都写清了「哪一次用户报告促成了它」，并且有离线评估集守住。keycordon 的 `docs/design.md` 附录 A 已经有类似雏形，但还缺一个可执行的回归集。

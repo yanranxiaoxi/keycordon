@@ -110,7 +110,7 @@ limits:
 | `openai-speech` | ✅ `openai-audio-speech` / `openai-audio-transcription` | 另含 `POST /v1/tts`（xAI 自有字段） |
 | `codex` / `antigravity` | ✅ | 两者最终都走 `/v1internal:*` 与 `/backend-api/codex/*`；keycordon 的 `gemini-cli`、`openai-responses` 已覆盖。也覆盖 Ollama 原生接口 |
 
-**比对方多覆盖的**：`/v1/embeddings`、`/v1/moderations`、`/v1/rerank`、LiteLLM 的 `/decisions`、`/systemone`、`/extraction`、`/ocr`、`/tokenize`、Anthropic Message Batches、Ollama `/api/chat`、`/api/generate`、Codex 的 `/alpha/search`、Vertex 的 `rawPredict`/`streamRawPredict`。
+**比对方多覆盖的**：`/v1/embeddings`、`/v1/moderations`、`/v1/rerank`、LiteLLM 的 `/decisions`、`/systemone`、`/extraction`、`/ocr`、`/tokenize`、Anthropic Message Batches、Ollama `/api/chat`、`/api/generate`、Codex 的 `/alpha/search`、Muse Code 的 `/muse-code/search` 与 `/muse-code/browser_open`、Vertex 的 `rawPredict`/`streamRawPredict`。
 
 **刻意不支持（返回 501 / 426，不会静默放行）**：所有 WebSocket 升级（`/v1/responses`、`/v1/realtime*`、`/v1/live`、`/v1/tunnel`、`BidiGenerateContent`）和 Realtime 的 HTTP 控制端点（`/v1/realtime/*`）。对方声称支持 WebSocket 客户端经它转发，但上游仍是 HTTP——keycordon 选择明确拒绝，由客户端回退到 HTTP。
 

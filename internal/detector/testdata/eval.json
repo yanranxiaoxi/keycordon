@@ -332,6 +332,14 @@
       "keep": [
         "9f8e7d6c1a2b3c4d5e6f708192a3b4c5"
       ]
+    },
+    {
+      "id": "zhipu-glm-key",
+      "text": "ZHIPU_API_KEY=a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.Xy7QaB3dXy7QaB3d",
+      "want": [
+        "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.Xy7QaB3dXy7QaB3d"
+      ],
+      "keep": []
     }
   ]
 }

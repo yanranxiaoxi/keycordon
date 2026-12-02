@@ -24,12 +24,15 @@ request:
   fields: [prompt, negative_prompt]
   multipart_fields: [prompt, negative_prompt]
 ---
+# Only the POST routes are listed. CLIProxyAPI's GET /videos/:video_id and
+# /videos/:video_id/content are status and content reads with no body, so they
+# stay in passthrough on purpose.
 id: openai-videos
 extends: [_prompt_only]
 multipart: true
 match:
   - method: POST
-    path_regex: /videos(/generations|/edits|/extensions|/[^/]+/remix)?
+    path_regex: /videos(/generations|/edits|/extensions|/[^/]+/remix)?$
 request:
   fields: [prompt, negative_prompt]
   multipart_fields: [prompt, negative_prompt]
@@ -149,3 +152,22 @@ request:
   frozen: [id, model, prompt_cache_key, prompt_cache_retention]
 response:
   restore: none
+---
+# Muse Code CLI's own endpoints (CLIProxyAPI /muse-code/*). CPA forwards the
+# body to Meta verbatim, and the routes are POST /search and POST
+# /browser_open: a query and a page to open, both user text. The body shape
+# is Meta's, not documented, and only a few hundred bytes, so every string is
+# scanned rather than a guessed field list. Scanning all of a body this small
+# costs nothing and cannot miss a field the guess got wrong.
+id: muse-code
+match:
+  - method: POST
+    path_regex: ^/muse-code/(search|browser_open)$
+request:
+  scan: all_strings
+  frozen:
+    - "model"
+    - "**.id"
+    - "**.*_id"
+response:
+  restore: json

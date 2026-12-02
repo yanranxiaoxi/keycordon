@@ -46,6 +46,12 @@ func TestLoadAndMatch(t *testing.T) {
 		{"POST", "/v1/tts", false, "xai-tts"},
 		{"POST", "/v1/alpha/search", false, "codex-alpha-search"},
 		{"POST", "/backend-api/codex/alpha/search", false, "codex-alpha-search"},
+		// Muse Code CLI relays: only the two POST routes carry user text;
+		// the GETs are model and config listings.
+		{"POST", "/muse-code/search", false, "muse-code"},
+		{"POST", "/muse-code/browser_open", false, "muse-code"},
+		{"GET", "/muse-code/config", false, ""},
+		{"GET", "/muse-code/models", false, ""},
 		// Realtime HTTP control endpoints cannot be filtered.
 		{"POST", "/v1/realtime", false, "openai-realtime-http"},
 		{"POST", "/v1/realtime/calls", false, "openai-realtime-http"},
