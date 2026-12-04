@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package restore turns placeholders in AI responses back into the original
 // secrets, for complete JSON bodies and for SSE / JSON-array / NDJSON
 // streams. It never calls the detector. Errors fail open: a placeholder that

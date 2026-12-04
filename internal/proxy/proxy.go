@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package proxy is the HTTP reverse proxy. Requests to registered AI
 // endpoints go through the filter pipeline; everything else is forwarded
 // untouched by a plain httputil.ReverseProxy.

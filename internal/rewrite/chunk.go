@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 package rewrite
 
 import "strings"

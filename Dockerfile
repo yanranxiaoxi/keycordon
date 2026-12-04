@@ -47,7 +47,8 @@ RUN go build -trimpath -buildvcs=false \
 
 # ---- runtime ---------------------------------------------------------------
 FROM docker.io/library/alpine:3.21
-LABEL maintainer="XiaoXi <admin@soraharu.com>"
+LABEL maintainer="XiaoXi <admin@soraharu.com>" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 # ca-certificates: the upstream may be https.
 # tzdata: log timestamps honour TZ.
@@ -60,6 +61,10 @@ RUN apk add --no-cache ca-certificates tzdata \
 
 COPY --from=build /out/keycordon /usr/local/bin/keycordon
 COPY docker/keycordon.yaml /etc/keycordon/config.yaml
+
+# Apache-2.0 requires the license and notices to travel with a distributed
+# binary, and the image is a distribution.
+COPY LICENSE THIRD-PARTY-NOTICES.md /usr/share/doc/keycordon/
 
 ENV HOME=/var/lib/keycordon
 WORKDIR /var/lib/keycordon

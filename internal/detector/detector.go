@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package detector is the only package that imports betterleaks. It turns
 // betterleaks findings into byte ranges inside the scanned strings.
 package detector

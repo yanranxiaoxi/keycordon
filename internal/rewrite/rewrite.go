@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package rewrite replaces secrets in AI request bodies with placeholders.
 // It edits only the byte ranges of the affected JSON strings so that every
 // other byte of the request stays identical (provider prompt caches).

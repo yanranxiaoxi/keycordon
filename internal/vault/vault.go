@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package vault maps secrets to deterministic placeholders and back. It keeps
 // everything in memory; only the master key may live on disk.
 package vault

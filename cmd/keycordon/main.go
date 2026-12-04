@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Command keycordon is a reverse proxy that keeps secrets out of AI API
 // requests and restores them in responses.
 package main

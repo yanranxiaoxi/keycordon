@@ -343,6 +343,7 @@ go build ./... && go vet ./... && gofmt -l . && go test -race -count=1 ./...
 | 命中率口径跨厂商一致 | `TestHitRate`、`TestUsageLoggedSSE`（Anthropic 不会算出 266666%） |
 | 命中率不会误报 100% | `TestHitRateString`、`TestUsageStopsAt100`、`TestUsageFullHit`（截断不四舍五入） |
 | 全扫例外都有记录，格式已知时能改成白名单 | `TestFullScanExceptionsAreRecorded`、`TestExceptionYAMLIsMarked`（见 design.md §4.7.1） |
+| 许可证与第三方声明完整，镜像里也带一份 | `TestLicenseFiles`、`TestEveryGoFileHasSPDX`（internal/license） |
 | `scan_ms` 不包含读取与解压 | `TestReadAndScanAreSeparate` |
 | 切分扫描不会漏掉跨切口的密钥 | `TestChunkCoversEveryPosition`、`TestChunkedMatchesUnchunked`、`TestChunkingKeepsOrdinarySecrets` |
 | 超长块（PEM 等）不切分 | `TestOversizedBlockIsNotChunked`（见 design.md §11.3） |

@@ -1452,3 +1452,24 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 - 判定类端点有一个与安全相关的语义变化：替换会让「这段文本是否含密钥」这类问题的答案从 true 变成 false。这是预期行为，但使用方需要知道决策模型看到的不是原始数据（4.7）。
 - `gemini` 的流式响应有两种形态：`?alt=sse` 时是 SSE；否则是一个逐步写出的 JSON 数组（`[{...},\n{...}]`）。适配器需要声明 `stream_format: sse | json_array`，后者用增量 JSON 解析器按数组元素切分事件。
 - 各兼容服务在 OpenAI Chat 格式上的扩展字段（`reasoning_content`、`reasoning`、`thinking`、`search_results` 等）在 `openai-chat` 适配器中统一声明，未声明的扩展字段按默认规则扫描和还原。
+
+### B.1 与 cpa-reductant 的端点对照
+
+与 [cpa-reductant](https://github.com/Moraxyc/cpa-reductant)（同为 CPA 侧的隐私插件）的端点清单逐条核对结果：
+
+| 对方的端点 | keycordon | 备注 |
+|---|---|---|
+| `/v1/messages`、`/v1/messages/count_tokens` | ✅ `anthropic-messages` | |
+| `/v1/chat/completions`、`/v1/completions` | ✅ `openai-chat` / `openai-completions` | |
+| `/v1/responses`、`/v1/responses/compact`、`/backend-api/codex/responses` | ✅ `openai-responses` | 另含 Vertex 上的 Claude `rawPredict` |
+| `gemini` 的 `:generateContent`、`:streamGenerateContent`、`:countTokens` | ✅ `gemini` | 另含 `:embedContent`、`:batchEmbedContents`、Vertex 路径 |
+| `/v1beta/interactions`（`model` 与 `agent` 两种请求） | ✅ `interactions` | 全字段扫描，两种请求都覆盖 |
+| Muse Code 的 `/muse-code/search`、`/browser_open` | ✅ `muse-code` | 上游格式未公开，按全字段扫描；这类例外都记在 §4.7.1，格式已知时可直接改成字段白名单 |
+| `openai-image` / `openai-video` | ✅ `openai-images` / `openai-videos` | |
+| `openai-speech` | ✅ `openai-audio-speech` / `openai-audio-transcription` | 另含 `POST /v1/tts`（xAI 自有字段） |
+| `codex` / `antigravity` | ✅ | 两者最终都走 `/v1internal:*` 与 `/backend-api/codex/*`；keycordon 的 `gemini-cli`、`openai-responses` 已覆盖。也覆盖 Ollama 原生接口 |
+
+**比对方多覆盖的**：`/v1/embeddings`、`/v1/moderations`、`/v1/rerank`、LiteLLM 的 `/decisions`、`/systemone`、`/extraction`、`/ocr`、`/tokenize`、Anthropic Message Batches、Ollama `/api/chat`、`/api/generate`、Codex 的 `/alpha/search`、Muse Code 的 `/muse-code/search` 与 `/muse-code/browser_open`、Vertex 的 `rawPredict`/`streamRawPredict`。
+
+**刻意不支持（返回 501 / 426，不会静默放行）**：所有 WebSocket 升级（`/v1/responses`、`/v1/realtime*`、`/v1/live`、`/v1/tunnel`、`BidiGenerateContent`）和 Realtime 的 HTTP 控制端点（`/v1/realtime/*`）。对方声称支持 WebSocket 客户端经它转发，但上游仍是 HTTP——keycordon 选择明确拒绝，由客户端回退到 HTTP。
+

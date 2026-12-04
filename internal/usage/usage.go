@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package usage reads the token accounting an AI upstream reports in a
 // response. It exists only for diagnostics: whether a prompt cache hit is
 // decided by the cached token count, and that count is only visible here.

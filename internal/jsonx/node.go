@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jsonx parses JSON while keeping the byte range of every value, so
 // callers can rewrite individual strings without re-serializing the document.
 // Re-serializing would reorder keys, drop whitespace and change number and

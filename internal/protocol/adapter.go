@@ -1,3 +1,6 @@
+// Copyright 2026 XiaoXi <admin@soraharu.com>
+// SPDX-License-Identifier: Apache-2.0
+
 // Package protocol loads the declarative adapters that describe which AI
 // endpoints keycordon filters and how their bodies are structured. Core code
 // contains no provider-specific logic; everything lives in protocols/*.yaml.
