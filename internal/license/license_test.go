@@ -94,3 +94,38 @@ func TestEveryGoFileHasSPDX(t *testing.T) {
 		t.Errorf("%d Go files without an SPDX header: %v", len(missing), missing)
 	}
 }
+
+// TestBilingualReadme keeps the two READMEs from drifting apart. Both must
+// exist, both must link to each other, and they must carry the same number of
+// top-level sections: a section added to one and not the other is how a
+// translated document silently falls behind.
+func TestBilingualReadme(t *testing.T) {
+	en, err := os.ReadFile(filepath.Join(root, "README.md"))
+	if err != nil {
+		t.Fatalf("README.md: %v", err)
+	}
+	zh, err := os.ReadFile(filepath.Join(root, "README.zh-Hans.md"))
+	if err != nil {
+		t.Fatalf("README.zh-Hans.md: %v", err)
+	}
+
+	if !strings.Contains(string(en), "](./README.zh-Hans.md)") {
+		t.Error("README.md has no link to the Chinese version")
+	}
+	if !strings.Contains(string(zh), "](./README.md)") {
+		t.Error("README.zh-Hans.md has no link to the English version")
+	}
+
+	count := func(b []byte) int {
+		n := 0
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(line, "## ") {
+				n++
+			}
+		}
+		return n
+	}
+	if a, b := count(en), count(zh); a != b {
+		t.Errorf("section count differs: README.md has %d, README.zh-Hans.md has %d", a, b)
+	}
+}

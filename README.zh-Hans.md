@@ -1,0 +1,215 @@
+[English](./README.md) | [简体中文](#)
+
+# KeyCordon
+
+面向 LLM API 的密钥过滤反向代理。请求离开本机前，它把请求体里的 API key、令牌、私钥、
+连接串密码替换成占位符（如 `<SECRET_GITHUB_TOKEN_76fff9b6>`）；响应返回客户端前再还原成原值，
+SSE 流式响应同样支持。**上游模型始终看不到原始密钥，客户端照常拿到可执行的结果。**
+
+```text
+Claude Code / Codex / 任何 SDK
+        │
+        ▼
+  KeyCordon :8318     替换密钥 → 转发
+        │
+        ▼
+  CLIProxyAPI :8317   任意 OpenAI / Anthropic / Gemini 兼容上游
+        │
+        ▼
+  各家模型
+```
+
+## 特性
+
+| | |
+|---|---|
+| **检测** | 以 Go 库形式引用 [betterleaks](https://github.com/betterleaks/betterleaks) v2，不复制其代码。默认规则之外补充了环境变量赋值、无用户名连接串、无前缀随机串（熵 + token 比率 + 结构白名单）等场景 |
+| **影响面小** | 只处理 27 个已登记的 AI 端点，其余请求字节级透传 |
+| **不破坏前缀缓存** | 只按字节区间改写命中的字符串，其余字节不动；占位符由 HMAC 确定性生成，重启后不变 |
+| **只用内存** | 映射只存在内存，重启即丢弃；唯一落盘的是主密钥（`0600`），它无法解出任何密钥 |
+| **调用方隔离** | 按客户端凭据划分 vault，A 的占位符不能被 B 还原 |
+| **失败方向安全** | 扫描出错时拒绝转发（fail-closed）；还原出错时原样透传，最坏情况是客户端看到占位符 |
+
+## 快速开始
+
+需要 Go 1.26+。
+
+```sh
+go build -o keycordon ./cmd/keycordon
+keycordon serve -upstream http://127.0.0.1:8317 -listen 127.0.0.1:8318
+```
+
+客户端的 base URL 指向 `http://127.0.0.1:8318` 即可。也可以用配置文件（所有字段都可省略）：
+
+```sh
+keycordon serve -config keycordon.yaml
+```
+
+配置项与默认值见 [keycordon.example.yaml](keycordon.example.yaml)。
+
+**其他命令**
+
+```sh
+keycordon scan FILE    # 离线预览某个文件会被改写成什么样（结果到 stdout，命统计到 stderr）
+keycordon adapters     # 列出已加载的协议适配器
+keycordon version
+```
+
+**健康检查**：`GET /_keycordon/healthz`，返回版本、规则哈希与主密钥指纹（不是主密钥本身）。
+
+## 行为
+
+| 情况 | 处理 |
+|---|---|
+| 未登记的路径 | 原样透传，不读 body、不改头 |
+| 请求体压缩（gzip / deflate / br / zstd） | 解压后扫描，转发未压缩的 body；未知编码 415 |
+| JSON 非法或嵌套过深 | 400，不转发 |
+| 扫描超时或出错 | 503，**绝不转发未扫描的请求** |
+| 响应还原出错 | 原样透传 |
+| 思考内容 / 签名 | 请求侧冻结、响应侧不还原，避免签名校验失败 |
+| WebSocket / Realtime | 默认 501，客户端回退到 HTTP；可配置透传 |
+| 非回环监听且请求无凭据 | 401 |
+| `mode: observe` | 只记日志、不改写，用于上线前评估误报 |
+| 单个字符串超过 256 KiB | 切成 64 KiB 块、重叠 8 KiB 后并行扫描；含 PEM 等超长块时不切分 |
+
+### 端点覆盖
+
+27 个声明式适配器，覆盖 OpenAI Chat / Completions / Responses / Codex、Anthropic Messages、
+Gemini / Vertex / Gemini CLI、Ollama，以及 embeddings、images、videos、audio、moderations、
+rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
+完整端点表见 [docs/design.md](docs/design.md) 附录 B。
+
+**刻意不支持**：所有 WebSocket 升级与 Realtime 的 HTTP 控制端点。KeyCordon 明确返回 501 / 426，
+让客户端回退到 HTTP，而不是静默放行未经扫描的流量。
+
+自定义或覆盖适配器：在 `~/.config/keycordon/protocols/` 放 YAML，格式同
+[内置适配器](internal/protocol/protocols/)；ID 相同则覆盖。
+
+### 请求体大小限制
+
+默认 `max_body_bytes: 8 MiB`、`max_decoded_bytes: 16 MiB`，超出返回 **413**。
+这按「纯文本 2M token 上下文」定：JSON / 密集代码约 4.8 字节/token，英文约 4.0，中文约 1.5，
+所以英文、中文与常规代码的 2M 请求都在 8 MiB 以内。
+
+需要调大的几种情况：
+
+| 症状 | 原因 | 建议 |
+|---|---|---|
+| 带图请求 413 | 模型按 tile 计价，图片 body 远大于它的 token 数（一张 4 MiB PNG 约 5.6 MiB） | `64MiB` / `128MiB` |
+| 纯 JSON 或密集代码的 2M 请求 413 | 这类内容每 token 占 4.8 字节 | `16MiB` / `32MiB` |
+| 只有压缩请求 413 | 解压后超了 | 只调 `max_decoded_bytes`，至少为 `max_body_bytes` 的两倍 |
+| 大响应里仍有占位符 | 非流式响应超过 `max_response_bytes` 时不做还原 | 调 `max_response_bytes` |
+
+**调大前先算内存**：峰值 ≈ `max_decoded_bytes` × 并发数。从 16 MiB 提到 128 MiB 是 8 倍，
+100 并发从 1.6 GiB 变成 12.8 GiB。用容器内存上限约束，不要靠串行化请求。推导见
+[docs/design.md](docs/design.md) §11.4。
+
+## 日志
+
+每个被过滤的请求打一行 `request filtered`：
+
+| 字段 | 含义 |
+|---|---|
+| `replaced` / `rules` | 替换次数，按规则 ID 分组（`known` 表示命中已知密钥回扫） |
+| `injected` / `inject` | 是否注入占位符说明；`inject` 给出原因 |
+| `units` / `frozen` | 本次扫描的字符串数；其中多少条走上一次已发送的形态、跳过检测 |
+| `body_bytes` | 请求体大小（未解压） |
+| `read_ms` / `scan_ms` | 读取并解压的耗时 / 检测与改写的耗时 |
+
+`inject` 的取值：`added`（本次注入）、`already_present`（请求体里已有 `[keycordon/1]`）、
+`server_state`（Responses API 续接，说明已在服务端历史）、`not_needed`、`disabled`、
+`no_target`、`no_place`、`empty_body`。
+
+`replaced: 0` 的请求平时只打 debug 级；出现 `already_present`、`server_state`、`no_place` 这类
+「本该注入却没注入」时会提升到 info，排查 `injected: false` 不必开 debug。
+
+`log.usage: true` 时每个响应多打一行：
+
+```json
+{"msg":"upstream usage","caller":"ca1c2450e","adapter":"openai-chat","model":"gpt-4o",
+ "input_tokens":2000,"cached_tokens":1920,"cache_miss":80,"output_tokens":51,"cache_hit":"96.000%"}
+```
+
+`cache_hit` 保留三位小数且**只截断不进位**：466432 / 466553 是 99.974%，四舍五入会写成 `100.0%`。
+只有真正完全命中才输出 `100%`。`cache_miss` 是没被缓存服务的 token 数，用来核对命中率是否可信。
+
+各家 `input_tokens` 口径不同，KeyCordon 先统一再计算：OpenAI 与 Gemini 的输入本来就含缓存；
+Anthropic 的 `input_tokens` 只算未命中部分，所以会加上 `cache_read_input_tokens` 与
+`cache_creation_input_tokens`。不做这一步，一个缓存良好的 Claude 请求会算出 266666%。
+
+容器里配置文件打在镜像内，想临时开启不必重建：`KEYCORDON_LOG_LEVEL=debug`、
+`KEYCORDON_LOG_USAGE=1`（环境变量优先于配置文件）。
+
+## 检测质量
+
+`internal/detector/testdata/eval.json` 是回归评估集：每条用例是 agent 会发出的文本，带
+「必须替换」与「必须原样保留」两组值。当前 **41 条用例，precision 1.000 / recall 1.000**，
+CI 门槛均为 0.95。新增规则或调整 filter 时先加用例。
+
+已用真实上游（小米 MiMo）跑通端到端场景，包括跨 SSE 事件还原、工具调用参数还原、多轮前缀
+缓存、重启后占位符稳定、6 客户端并发隔离等。清单见 [docs/design.md](docs/design.md) 附录 A。
+
+## 部署
+
+**容器**（镜像约 24 MB，单静态二进制，非 root uid 10001）：
+
+```sh
+docker build -t keycordon:latest .
+docker run -d -p 8318:8318 -v kcdata:/var/lib/keycordon \
+  --add-host host.docker.internal:host-gateway \
+  keycordon:latest serve -config /etc/keycordon/config.yaml \
+    -upstream http://host.docker.internal:8317
+```
+
+主密钥、上游地址、调用方隔离、健康检查与升级注意事项见 [docker/README.md](docker/README.md)。
+
+**发布产物**：
+
+| 触发 | 镜像 | 二进制（软件包仓库） |
+|---|---|---|
+| 默认分支 push | `nightly` + `sha-<短哈希>`（仅 Docker Hub） | 7 个平台，目录 `nightly` |
+| `vX.Y.Z` 标签 | `<版本>` + `<次版本>` + `latest`（两个仓库） | 7 个平台，目录 `<版本>` |
+
+支持 linux/amd64、linux/arm64、darwin/amd64、darwin/arm64、windows/amd64、windows/386、
+windows/arm64。发布在打标签后自动触发 cpa-gate 重建集成镜像。详见 [docker/README.md](docker/README.md)。
+
+## 开发
+
+```sh
+go test ./...
+go test -race ./...
+./scripts/maintenance.sh     # 核对版本基线、跑全部断言、打印当前状态
+```
+
+发版：
+
+```sh
+git tag -a vX.Y.Z -F <版本说明>
+git push origin vX.Y.Z
+```
+
+流水线依次完成测试 → 7 平台二进制 → 推软件包仓库 → 推镜像 → 触发 cpa-gate 重建。
+最后一步需要配好 `CPA_GATE_TRIGGER_TOKEN`，见 [docker/README.md](docker/README.md#ci-变量)。
+
+### 维护节奏
+
+项目有三个会持续变化的外部依赖面，任何一项落后都会导致「以为保护了、其实没有」：
+betterleaks 的规则集、AI 端点清单、同类实现的变更。
+
+完整操作手册见 [docs/maintenance.md](docs/maintenance.md)：审查节奏、每步命令、判定标准、
+审查记录表，以及每次都必须重新确认的核心不变量。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/design.md](docs/design.md) | 完整设计：请求管线、规则集、vault、前缀缓存可靠性、性能预算、边缘情况 |
+| [docs/maintenance.md](docs/maintenance.md) | 定期审查手册与不变量清单 |
+| [docs/magpie-review.md](docs/magpie-review.md) | 与同类工具 magpie 的对照、借鉴项与取舍 |
+| [docker/README.md](docker/README.md) | 容器部署、CI 变量、镜像标签策略 |
+| [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | 第三方依赖与其许可证 |
+
+## 许可证
+
+[Apache License 2.0](LICENSE)。第三方依赖的许可证见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+名称与标识不随授权，Apache-2.0 第 6 条不授予商标使用权。
