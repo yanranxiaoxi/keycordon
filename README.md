@@ -1,4 +1,4 @@
-# keycordon
+# KeyCordon
 
 面向 LLM API 的密钥过滤反向代理。请求离开本机前，它把请求体里的 API key、令牌、私钥、
 连接串密码替换成占位符（如 `<SECRET_GITHUB_TOKEN_76fff9b6>`）；响应返回客户端前再还原成原值，
@@ -8,7 +8,7 @@ SSE 流式响应同样支持。**上游模型始终看不到原始密钥，客�
 Claude Code / Codex / 任何 SDK
         │
         ▼
-  keycordon :8318     替换密钥 → 转发
+  KeyCordon :8318     替换密钥 → 转发
         │
         ▼
   CLIProxyAPI :8317   任意 OpenAI / Anthropic / Gemini 兼容上游
@@ -77,7 +77,7 @@ Gemini / Vertex / Gemini CLI、Ollama，以及 embeddings、images、videos、au
 rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
 完整端点表见 [docs/design.md](docs/design.md) 附录 B。
 
-**刻意不支持**：所有 WebSocket 升级与 Realtime 的 HTTP 控制端点。keycordon 明确返回 501 / 426，
+**刻意不支持**：所有 WebSocket 升级与 Realtime 的 HTTP 控制端点。KeyCordon 明确返回 501 / 426，
 让客户端回退到 HTTP，而不是静默放行未经扫描的流量。
 
 自定义或覆盖适配器：在 `~/.config/keycordon/protocols/` 放 YAML，格式同
@@ -131,7 +131,7 @@ rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
 `cache_hit` 保留三位小数且**只截断不进位**：466432 / 466553 是 99.974%，四舍五入会写成 `100.0%`。
 只有真正完全命中才输出 `100%`。`cache_miss` 是没被缓存服务的 token 数，用来核对命中率是否可信。
 
-各家 `input_tokens` 口径不同，keycordon 先统一再计算：OpenAI 与 Gemini 的输入本来就含缓存；
+各家 `input_tokens` 口径不同，KeyCordon 先统一再计算：OpenAI 与 Gemini 的输入本来就含缓存；
 Anthropic 的 `input_tokens` 只算未命中部分，所以会加上 `cache_read_input_tokens` 与
 `cache_creation_input_tokens`。不做这一步，一个缓存良好的 Claude 请求会算出 266666%。
 
