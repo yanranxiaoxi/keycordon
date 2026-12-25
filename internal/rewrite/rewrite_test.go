@@ -414,6 +414,36 @@ func TestDataURISkipped(t *testing.T) {
 	}
 }
 
+// Only a string that is a data URI from start to end is skipped. Text after
+// the image is ordinary text.
+func TestTextAfterDataURIIsScanned(t *testing.T) {
+	a := adapter(t, "/v1/chat/completions")
+	for _, sep := range []string{" my token is ", "\\n", "\\n\\nkey: "} {
+		raw := []byte(`{"messages":[{"role":"user","content":"data:image/png;base64,iVBORw0KGgo=` + sep + ghToken + `"}]}`)
+		res, err := newRW(false).JSON(context.Background(), a, raw, caller())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Count() == 0 || bytes.Contains(res.Body, []byte(ghToken)) {
+			t.Errorf("separator %q: token after a data URI was sent: %s", sep, res.Body)
+		}
+	}
+}
+
+// Copilot seals its reasoning in reasoning_opaque; a changed byte makes it
+// impossible to open again.
+func TestReasoningOpaqueIsFrozen(t *testing.T) {
+	a := adapter(t, "/v1/chat/completions")
+	raw := []byte(`{"messages":[{"role":"assistant","content":"hi","reasoning_opaque":"` + bareTok + `"}]}`)
+	res, err := newRW(false).JSON(context.Background(), a, raw, caller())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(res.Body, raw) {
+		t.Fatalf("sealed reasoning rewritten: %s", res.Body)
+	}
+}
+
 func TestTooDeep(t *testing.T) {
 	a := adapter(t, "/v1/chat/completions")
 	raw := []byte(strings.Repeat("[", 2000) + strings.Repeat("]", 2000))

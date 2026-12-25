@@ -25,5 +25,9 @@ filter: unsupported
 match:
   - method: POST
     path_regex: /realtime(/.*)?
+  # CLIProxyAPI serves POST /v1/live with the same handler as POST
+  # /v1/realtime: a WebRTC bootstrap whose session never passes through here.
+  - method: POST
+    path_suffix: /v1/live
   - method: GET
     path_regex: /realtime/translations

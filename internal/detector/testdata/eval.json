@@ -340,6 +340,38 @@
         "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.Xy7QaB3dXy7QaB3d"
       ],
       "keep": []
+    },
+    {
+      "id": "markdown-bold-label",
+      "text": "**Password:** hT7kq9Zw2LpX",
+      "want": [
+        "hT7kq9Zw2LpX"
+      ],
+      "keep": []
+    },
+    {
+      "id": "markdown-bold-label-colon-outside",
+      "text": "- **Password**: hT7kq9Zw2LpX",
+      "want": [
+        "hT7kq9Zw2LpX"
+      ],
+      "keep": []
+    },
+    {
+      "id": "markdown-bold-label-cjk",
+      "text": "**密码**：hT7kq9Zw2LpX",
+      "want": [
+        "hT7kq9Zw2LpX"
+      ],
+      "keep": []
+    },
+    {
+      "id": "markdown-bold-prose",
+      "text": "**Password:** required, at least eight characters",
+      "want": [],
+      "keep": [
+        "required"
+      ]
     }
   ]
 }

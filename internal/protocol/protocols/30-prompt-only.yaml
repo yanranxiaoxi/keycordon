@@ -23,6 +23,9 @@ match:
 request:
   fields: [prompt, negative_prompt]
   multipart_fields: [prompt, negative_prompt]
+response:
+  # Whoever fetches the file would send a restored secret to its host.
+  skip: ["**.url", "**.*_url"]
 ---
 # Only the POST routes are listed. CLIProxyAPI's GET /videos/:video_id and
 # /videos/:video_id/content are status and content reads with no body, so they
@@ -36,6 +39,9 @@ match:
 request:
   fields: [prompt, negative_prompt]
   multipart_fields: [prompt, negative_prompt]
+response:
+  # Whoever fetches the file would send a restored secret to its host.
+  skip: ["**.url", "**.*_url"]
 ---
 id: openai-audio-speech
 extends: [_prompt_only]

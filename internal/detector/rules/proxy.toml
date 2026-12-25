@@ -325,7 +325,7 @@ id = "nl-credential-mention"
 description = "Credential announced in prose after an ASCII label"
 confidence = "medium"
 specificity = -150
-regex = '''(?i)(?:password|passwd|passphrase|secret|token|api[ _-]?key|credential)[ \t]{0,3}(?:=>|:=|[:=]|is|are|was|were)[ \t]{0,3}["\x60]?([^\s"\x60,;，。]{8,256})["\x60]?'''
+regex = '''(?i)(?:password|passwd|passphrase|secret|token|api[ _-]?key|credential)\*{0,2}[ \t]{0,3}(?:=>|:=|[:=]|is|are|was|were)\*{0,2}[ \t]{0,3}["\x60]?([^\s"\x60,;，。]{8,256})["\x60]?'''
 valueGroup = 1
 keywords = ["password", "passwd", "passphrase", "secret", "token", "credential"]
 filter = '''

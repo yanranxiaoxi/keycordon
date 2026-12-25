@@ -7,6 +7,9 @@ match:
     path_suffix: /responses
   - method: POST
     path_suffix: /responses/compact
+  # Token counting takes the same body as /responses.
+  - method: POST
+    path_suffix: /responses/input_tokens
 request:
   payload:
     - "tools.[].parameters"

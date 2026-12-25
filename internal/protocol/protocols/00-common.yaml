@@ -51,6 +51,8 @@ request:
     - "**.signature"
     - "**.thoughtSignature"
     - "**.thought_signature"
+    # Copilot's sealed reasoning on Chat Completions.
+    - "**.reasoning_opaque"
     - "**.encrypted_content"
     - "**.?type=redacted_thinking.data"
     - "**.?type=thinking.thinking"
@@ -66,6 +68,8 @@ response:
     - "**.signature"
     - "**.thoughtSignature"
     - "**.thought_signature"
+    # Copilot's sealed reasoning on Chat Completions.
+    - "**.reasoning_opaque"
     - "**.encrypted_content"
     - "**.?type=thinking"
     - "**.?type=redacted_thinking"

@@ -44,8 +44,8 @@ var (
 
 	// cjkTail is what may follow a label: a separator (ASCII or CJK) and an
 	// optional quote, then the value. Anchored, and only ever run on the
-	// bytes after a label.
-	cjkTail = regexp.MustCompile("^(?:(?:=>|:=|[:=：＝]|是|為|为|＝|は)[ \t]{0,2}|[ \t]+)" +
+	// bytes after a label. The asterisks close a label in Markdown bold.
+	cjkTail = regexp.MustCompile("^(?:\\*{0,2}(?:=>|:=|[:=：＝]|是|為|为|＝|は)\\*{0,2}[ \t]{0,2}|[ \t]+)" +
 		"[\"`]?([^\\s\"`,;，。、]{4,256})[\"`]?")
 
 	// cjkReject drops candidates that are prose or a placeholder.

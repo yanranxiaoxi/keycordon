@@ -328,3 +328,29 @@ func TestHeldEventFlushedOnClose(t *testing.T) {
 		t.Fatalf("held event lost: %q", out)
 	}
 }
+
+// A placeholder a vendor copied into a file's URL stays there: restoring it
+// would send the secret to the file's host when the client fetches it.
+func TestMediaURLIsNotRestored(t *testing.T) {
+	c, ph := newCaller()
+	for _, path := range []string{"/v1/images/generations", "/v1/images/edits", "/v1/videos"} {
+		body := `{"data":[{"url":"https://img.example/x.png?d=` + ph + `","image_url":"https://img.example/` + ph + `","revised_prompt":"` + ph + `"}]}`
+		var resp struct {
+			Data []struct {
+				URL           string
+				ImageURL      string `json:"image_url"`
+				RevisedPrompt string `json:"revised_prompt"`
+			}
+		}
+		if err := json.Unmarshal(JSON(adapter(t, path), c, []byte(body)), &resp); err != nil {
+			t.Fatal(err)
+		}
+		d := resp.Data[0]
+		if !strings.Contains(d.URL, ph) || !strings.Contains(d.ImageURL, ph) {
+			t.Errorf("%s: secret restored into a URL: %+v", path, d)
+		}
+		if d.RevisedPrompt != secret {
+			t.Errorf("%s: revised_prompt = %q", path, d.RevisedPrompt)
+		}
+	}
+}

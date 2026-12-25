@@ -231,7 +231,9 @@ func (rw *Rewriter) leafUnits(units []*unit, doc *jsonx.Doc, n *jsonx.Node, key 
 	return append(units, u)
 }
 
-// isBinaryDataURI reports base64 data URIs of non-text media.
+// isBinaryDataURI reports strings that are, as a whole, a base64 data URI of
+// non-text media. Text that merely starts with one is scanned: a secret
+// written after the image would otherwise leave unseen.
 func isBinaryDataURI(s string) bool {
 	if !strings.HasPrefix(s, "data:") {
 		return false
@@ -242,7 +244,28 @@ func isBinaryDataURI(s string) bool {
 	}
 	mime := strings.ToLower(strings.TrimPrefix(head, "data:"))
 	return !strings.HasPrefix(mime, "text/") && !strings.Contains(mime, "json") &&
-		!strings.Contains(mime, "xml") && !strings.Contains(mime, "yaml") && !strings.Contains(mime, "javascript")
+		!strings.Contains(mime, "xml") && !strings.Contains(mime, "yaml") && !strings.Contains(mime, "javascript") &&
+		isBase64Payload(s[len(head)+1:])
+}
+
+// isBase64Payload reports base64 (either alphabet, optionally wrapped over
+// lines) with nothing but padding and line breaks after its end.
+func isBase64Payload(s string) bool {
+	padded := false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\r' || c == '\n':
+		case c == '=':
+			padded = true
+		case padded:
+			return false
+		case c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' ||
+			c == '+' || c == '/' || c == '-' || c == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 type span struct {
