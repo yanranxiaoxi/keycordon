@@ -205,4 +205,27 @@ precision 1.000  recall 1.000  (tp=21 fp=0 fn=0)
 上游 `d381aaa`。这段时间 magpie 的 `internal/redact` 没有能力变化，只有 `internal/gateway` 的一个合并 commit 补了测试：它原本只验证 LAN 上的 chat 会被遮蔽，现在把“所有会发送用户文本的路由”都列成表逐个验证。
 我们对照那张路由表逐条核了自己的覆盖（`/v1/chat/completions`、`/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1beta/...:generateContent`、`/v1/embeddings`、`/v1/rerank`、`/api/chat`、`/api/generate`），**全部已覆盖**，尤其是不带 `/v1` 前缀的写法（我们用 `path_suffix`）。没有新能力可借鉴。
 
+### 6.4 2026-12-26 复查
+
+上游 `4114c8b`，`internal/redact` 在这段时间改动很大（约 80 个提交）。逐类在 keycordon 上实测后，结论如下。
+
+**确实有同类问题，已修**：
+
+| 对方的提交 | keycordon 的问题 | 处理 |
+|---|---|---|
+| `5eba324` | base64 `data:` URI 后面跟着的文本被整段跳过，其中的密钥会原样外发 | 只跳过从头到尾都是 data URI 的字符串 |
+| `b9c269a` | Copilot 的 `reasoning_opaque` 会被改写，上游打不开 | 请求侧冻结，响应侧不还原 |
+| `fd2a8c7` | 图片、视频响应的 URL 里的占位符会被还原，取图时密钥发给文件所在主机 | `url` / `*_url` 不还原 |
+| `35b59d2` | `**Password:** x`、`**密码**：x` 漏检 | 标签与分隔符旁允许 `**` |
+
+**实测仍漏检，未修**（要扩规则，需先权衡误报）：
+
+- 代码：`const password: string = "x"`、`config["password"] = "x"`、`process.env.X || "x"`、`os.getenv("X", "x")`
+- 命令行：`mysql --password x`、`mysql -px`、`sshpass -p x`、Dockerfile 的 `ENV DB_PASSWORD x`、SQL 的 `IDENTIFIED BY 'x'`
+- 表格 `| 密码 | x |`、YAML 的 `!!str x` 与 `&anchor x`、以 `$` 开头的口令
+
+**实测仍误报，未修**：正则字符类（`TOKEN_CHARS = '...'`）、分页游标（`nextPageToken`）、科学计数法（`token_price = 1.0e-07` 一类）。
+
+**未验证**：对方把签名思考块旁边的文本也整体冻结（`95ad3ff`，针对给整轮签名的 Gemini 中转）；keycordon 只冻结签名块本身，没有这类上游可供复现。
+
 magpie 最值得学的是它**对误报的工程化处理**：每一条规则旁边都写清了「哪一次用户报告促成了它」，并且有离线评估集守住。keycordon 的 `docs/design.md` 附录 A 已经有类似雏形，但还缺一个可执行的回归集。

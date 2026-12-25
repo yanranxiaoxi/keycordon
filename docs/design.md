@@ -30,7 +30,7 @@
 1. 客户端只改 `base_url` 即可接入，能放在 CPA 前面，也能放在任何 OpenAI / Anthropic / Gemini 兼容服务前面。
 2. **影响面最小**：只处理已登记的 AI API 端点（见 4.0 与附录 B）；其他请求不读 body、不改头、不解压，按原样流式透传。已登记端点的请求中如果没有命中任何密钥，响应也原样透传。
 3. **协议覆盖全面且易维护**：OpenAI Chat / Completions / Responses（含 Codex）、Anthropic Messages、Gemini（AI Studio、Vertex、Gemini CLI 内部端点）、Embeddings；生成类（images / videos / audio / moderations）、判定类（LiteLLM `/decisions` 与 `/systemone` 即 Jev / `/extraction` / `/ocr` / rerank / tokenize）。每种协议是一份声明式适配器加一组录制回放用例，新增协议不改核心代码。
-4. 检测覆盖：betterleaks 默认规则（476 条）+ 无上下文的随机 token（裸 token）+ 复合变量名、无用户名 DB URI 等补充规则。
+4. 检测覆盖：betterleaks 默认规则（506 条）+ 无上下文的随机 token（裸 token）+ 复合变量名、无用户名 DB URI 等补充规则。
 5. 双向处理：请求侧脱敏，响应侧（含 SSE 流式、工具调用参数）还原。思考/推理内容不还原（原因见 5.5）。
 6. **前缀缓存零损失**：除「首次出现占位符」那一轮外，代理不得让任何已发过的字节发生变化。这条优先级高于其他所有优化（第 7 节）。
 7. 占位符确定性：同一调用方、同一密钥永远得到同一占位符；密钥固定时可跨进程稳定。
@@ -116,7 +116,7 @@ testdata/protocols/     # 每种协议录制的请求 / 非流式响应 / SSE �
 
 | 依赖 | 用途 | 说明 |
 |---|---|---|
-| `github.com/betterleaks/betterleaks/v2` | 检测引擎 | 钉死具体版本（当前 `v2.0.0-rc.16`），只用 `config`、`scan`、`rules`、`report` 四个包 |
+| `github.com/betterleaks/betterleaks/v2` | 检测引擎 | 钉死具体版本（当前 `v2.0.3`），只用 `config`、`scan`、`rules`、`report` 四个包 |
 | `github.com/klauspost/compress` | gzip / zstd 解压 | betterleaks 和 CPA 同类选型 |
 | `github.com/andybalholm/brotli` | br 解压 | 可选 |
 | `gopkg.in/yaml.v3` | 配置 | — |
@@ -263,10 +263,10 @@ response:
 | 类别 | key |
 |---|---|
 | 协议标识 | `id`, `call_id`, `tool_call_id`, `tool_use_id`, `previous_response_id`, `response_id`, `conversation_id`, `model`, `role`, `type`, `object`, `name`, `status`, `index` |
-| 签名（改了上游返回 400） | `signature`, `thoughtSignature`, `thought_signature`, `encrypted_content`, `redacted_thinking.data` |
+| 签名（改了上游返回 400） | `reasoning_opaque`（Copilot）, `signature`, `thoughtSignature`, `thought_signature`, `encrypted_content`, `redacted_thinking.data` |
 | 二进制载荷 | `image_url.url` 中的 `data:` URI、`source.data`（Anthropic base64 图片/文档）、`inlineData.data`、`input_audio.data`、`file_data` |
 
-`data:*;base64,` 前缀的字符串无论在哪个 key 下都跳过。
+整个字符串就是一个非文本类型的 base64 `data:` URI 时，无论在哪个 key 下都跳过；后面还跟着普通文本的照常扫描，否则写在图片后面的密钥会漏掉。
 
 **不扫描的思考内容**：请求历史中的思考块（Anthropic `thinking`、OpenAI Responses `reasoning` 的 `summary`、Gemini `thought: true` 的 part、DeepSeek / OpenAI 兼容格式的 `reasoning_content`）。Anthropic 和 Gemini 的思考文本与签名绑定，改动会导致上游 400；其他格式虽然可改，但这些内容通常由模型生成且已在上一轮响应侧处理过（见 5.5），统一冻结以保证行为一致。这意味着：**如果模型在思考中复述了密钥，下一轮它会以明文形式随历史上传**。对策见 5.5。
 
@@ -331,7 +331,7 @@ type Detector interface {
 
 ```toml
 title = "keycordon"
-minVersion = "v2.0.0-rc.16"
+minVersion = "v2.0.3"
 
 [extend]
 useDefault = true
@@ -1415,6 +1415,7 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 |---|---|---|---|---|
 | `openai-chat` | `POST /chat/completions` | 是 | P0 | OpenAI 及兼容服务（DeepSeek、智谱、Moonshot、Qwen、OpenRouter、Ollama `/v1` 兼容层、vLLM）。含 `reasoning_content` |
 | `openai-responses` | `POST /responses` | 是 | P0 | OpenAI Responses、Codex CLI。含 `custom_tool_call` 与 `reasoning` |
+| `openai-responses` | `POST /responses/input_tokens` | 是 | P1 | 只计数，请求体与 `/responses` 相同 |
 | `openai-responses` | `POST /responses/compact` | 是 | P1 | CPA / Codex 的压缩端点，格式需录制确认 |
 | `codex-backend` | `POST /backend-api/codex/responses` | 是 | P0 | Codex 使用 ChatGPT 登录时的端点，格式同 Responses |
 | `anthropic-messages` | `POST /messages` | 是 | P0 | Anthropic 及兼容服务（Claude Code、Kimi、GLM 的 Anthropic 兼容入口） |
@@ -1428,7 +1429,7 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 | `openai-completions` | `POST /completions` | 是 | P1 | 旧版补全接口，字段为 `prompt` |
 | `openai-embeddings` | `POST /embeddings` | 是 | P1 | 只有请求，字段为 `input`（见 4.7） |
 | `openai-interactions` | `POST /interactions` | 是 | P1 | CPA 提供的 Gemini Interactions 风格端点，格式需录制确认 |
-| `openai-images` | `POST /images/generations`、`/images/edits`、`/images/variations` | 是（只扫 `prompt` 等） | P1 | 见 4.7 / 4.8；`edits` 是 multipart |
+| `openai-images` | `POST /images/generations`、`/images/edits`、`/images/variations` | 是（只扫 `prompt` 等） | P1 | 见 4.7 / 4.8；`edits` 是 multipart；响应里的 `url` / `*_url` 不还原，否则取图时会把密钥发给文件所在的主机（videos 同） |
 | `openai-videos` | `POST /videos`、`/videos/generations`、`/videos/edits`、`/videos/extensions`、`/videos/{id}/remix` | 是（只扫 `prompt`） | P1 | Sora / Veo 异步任务创建 |
 | `openai-audio` | `POST /audio/speech` | 是（只扫 `input`） | P1 | 响应是二进制音频 |
 | `openai-audio` | `POST /audio/transcriptions`、`/audio/translations` | 是（只扫 `prompt`） | P1 | multipart |
@@ -1443,7 +1444,7 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 | `xai-tts` | `POST /tts` | 是（只扫 `text` / `input`） | P1 | xAI 自己的 TTS，字段是 `text`、`voice_id`、`language`，不是 OpenAI 的 `input`；CPA 暴露为 `POST /v1/tts` |
 | `codex-alpha-search` | `POST /alpha/search`、`/backend-api/codex/alpha/search` | 是（只扫 `commands`） | P1 | Codex 独立搜索端点，用户查询在 `commands.search_query[].q`；`id`/`model`/`prompt_cache_key` 冻结 |
 | `muse-code` | `POST /muse-code/search`、`POST /muse-code/browser_open` | 是（全字段） | P1 | Muse Code CLI 的自有端点，CPA 把 body 原样转给 Meta。请求体形状未公开、只有几百字节，因此扫全部字符串而不是猜字段表；`GET /muse-code/config`、`/models` 无 body，仍透传 |
-| `openai-realtime-http` | `POST/GET /realtime*` | 不支持 | — | Realtime 控制端点（`sessions`、`calls`、`client_secrets`、`translations`、`hangup` 等）按 `unsupported_ai_policy` 处理 |
+| `openai-realtime-http` | `POST/GET /realtime*`、`POST /v1/live` | 不支持 | — | `/v1/live` 在 CPA 里与 `POST /v1/realtime` 是同一个 handler；Realtime 控制端点（`sessions`、`calls`、`client_secrets`、`translations`、`hangup` 等）按 `unsupported_ai_policy` 处理 |
 | — | `GET /models`、`GET /models/{m}`、`/healthz`、OAuth 回调、管理接口、`/v1/files*`、`/v1/batches*`、`/v1/tunnel`、`GET /videos/{id}`、`GET /videos/{id}/content` 等查询类 | 否 | — | 未登记，原样透传 |
 
 说明：
@@ -1471,5 +1472,5 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 
 **比对方多覆盖的**：`/v1/embeddings`、`/v1/moderations`、`/v1/rerank`、LiteLLM 的 `/decisions`、`/systemone`、`/extraction`、`/ocr`、`/tokenize`、Anthropic Message Batches、Ollama `/api/chat`、`/api/generate`、Codex 的 `/alpha/search`、Muse Code 的 `/muse-code/search` 与 `/muse-code/browser_open`、Vertex 的 `rawPredict`/`streamRawPredict`。
 
-**刻意不支持（返回 501 / 426，不会静默放行）**：所有 WebSocket 升级（`/v1/responses`、`/v1/realtime*`、`/v1/live`、`/v1/tunnel`、`BidiGenerateContent`）和 Realtime 的 HTTP 控制端点（`/v1/realtime/*`）。对方声称支持 WebSocket 客户端经它转发，但上游仍是 HTTP——keycordon 选择明确拒绝，由客户端回退到 HTTP。
+**刻意不支持（返回 501 / 426，不会静默放行）**：所有 WebSocket 升级（`/v1/responses`、`/v1/realtime*`、`/v1/live`、`/v1/tunnel`、`BidiGenerateContent`）和 Realtime 的 HTTP 控制端点（`/v1/realtime/*`、`POST /v1/live`）。对方声称支持 WebSocket 客户端经它转发，但上游仍是 HTTP——keycordon 选择明确拒绝，由客户端回退到 HTTP。
 
