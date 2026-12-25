@@ -7,16 +7,15 @@ keycordon 的二进制静态链接了下列 Go 模块。这张表按 `go list -d
 | 模块 | 版本 | 许可证 |
 |---|---|---|
 | `github.com/andybalholm/brotli` | `v1.2.7` | MIT |
-| `github.com/betterleaks/betterleaks/v2` | `v2.0.0-rc.16` | MIT |
+| `github.com/betterleaks/betterleaks/v2` | `v2.0.3` | MIT |
 | `github.com/dlclark/regexp2` | `v1.11.5` | MIT |
 | `github.com/expr-lang/expr` | `v1.17.8` | MIT |
 | `github.com/hashicorp/go-version` | `v1.7.0` | MPL-2.0 |
-| `github.com/klauspost/compress` | `v1.19.2` | BSD-3-Clause |
+| `github.com/klauspost/compress` | `v1.20.2` | BSD-3-Clause |
 | `github.com/mattn/go-isatty` | `v0.0.20` | MIT |
 | `github.com/pelletier/go-toml/v2` | `v2.3.1` | MIT |
 | `github.com/rrethy/ahocorasick` | `v1.0.0` | MIT |
 | `go.yaml.in/yaml/v3` | `v3.0.5` | MIT |
-| `golang.org/x/sync` | `v0.23.0` | BSD-3-Clause |
 | `golang.org/x/sys` | `v0.50.0` | BSD-3-Clause |
 
 ## 宽松许可证（MIT / BSD-3-Clause）
@@ -36,7 +35,6 @@ keycordon 的二进制静态链接了下列 Go 模块。这张表按 `go list -d
 | `github.com/pelletier/go-toml/v2` | https://github.com/pelletier/go-toml |
 | `github.com/rrethy/ahocorasick` | https://github.com/rrethy/ahocorasick |
 | `go.yaml.in/yaml/v3` | https://github.com/yaml/go-yaml |
-| `golang.org/x/sync` | https://cs.opensource.google/go/x/sync |
 | `golang.org/x/sys` | https://cs.opensource.google/go/x/sys |
 
 ## MPL-2.0：`hashicorp/go-version`
