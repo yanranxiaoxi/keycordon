@@ -12,6 +12,9 @@ match:
     path_regex: BidiGenerateContent[^/]*
   - upgrade: true
     path_suffix: /live
+  # CPA sideband sockets carry events for an existing live call.
+  - upgrade: true
+    path_regex: /v1/(live|realtime/calls)/[^/]+
   - upgrade: true
     path_suffix: /chat/completions
   - upgrade: true

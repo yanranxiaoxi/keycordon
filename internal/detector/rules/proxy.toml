@@ -7,6 +7,35 @@ minVersion = "v2.0.3"
 useDefault = true
 disabledRules = []
 
+# Session cookies pasted into prompts, not the proxy's request headers.
+# Match each pair independently so other cookie names can be non-ASCII.
+[[rules]]
+id = "session-cookie"
+description = "Session identifier in a pasted Cookie header"
+confidence = "high"
+regex = '''(?i)(?:\bcookie["']?\s*:\s*["']?|;)[ \t]*(?:sid|sessionid)=["]?([^\s;,"'`]{8,})'''
+valueGroup = 1
+keywords = ["cookie"]
+filter = '''
+!matchesAny(finding["line"], [`(?i)\bcookie["']?\s*:`])
+|| matchesAny(finding["secret"], [`^\$`, `^\{\{`, `^<[^>]+>$`])
+'''
+
+  [[rules.tests]]
+  name = "session before localized cookie"
+  input = "Cookie: sessionid=ab10ef0123456789; 用户=张三"
+  expect = [{ secret = "ab10ef0123456789" }]
+
+  [[rules.tests]]
+  name = "session after localized cookie"
+  input = "Cookie: 用户=张三; sid=8f12k9xk2m1q"
+  expect = [{ secret = "8f12k9xk2m1q" }]
+
+  [[rules.tests]]
+  name = "ordinary assignment and variable reference"
+  input = "cookie settings; sid=example123\nCookie: sid=${SESSION_ID}"
+  expect = []
+
 # Assignments whose variable name contains a secret word anywhere, e.g.
 # POSTGRES_PASSWORD=..., AWS_SECRET_ACCESS_KEY=..., SMTP_PASSWORD: ...
 [[rules]]
@@ -372,4 +401,3 @@ matchesAny(finding["secret"], [
   name = "email is not a credential"
   input = "the token is sent to bob@example.com"
   expect = []
-

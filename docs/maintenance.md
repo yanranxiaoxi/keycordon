@@ -43,8 +43,8 @@ keycordon 有三个外部依赖面会持续变化，任何一个落后都会导�
 |---|---|---|
 | 依赖版本 | `v2.0.3` | [go.mod](../go.mod) |
 | 规则文件声明的最低版本 | `v2.0.3` | [proxy.toml](../internal/detector/rules/proxy.toml) 的 `minVersion` |
-| 自定义规则 | 7 条 | 同上 |
-| 评估集用例 | 45 条 | [testdata/eval.json](../internal/detector/testdata/eval.json) |
+| 自定义规则 | 8 条 | 同上 |
+| 评估集用例 | 46 条 | [testdata/eval.json](../internal/detector/testdata/eval.json) |
 | 质量门槛 | precision ≥ 0.95、recall ≥ 0.95 | [eval_test.go](../internal/detector/eval_test.go) |
 
 **基线必须和上面三个数一致**。升级后如果变了，更新这张表。
@@ -88,7 +88,7 @@ go test ./internal/detector -bench BenchmarkScan100KB -benchtime 100x
 
 **必须全绿的三个门槛**：
 
-1. `TestEmbeddedRuleTests` —— 我们 7 条自定义规则的行为没变（新版本可能改了 `filter` 表达式支持的函数）。
+1. `TestEmbeddedRuleTests` —— 我们 8 条自定义规则的行为没变（新版本可能改了 `filter` 表达式支持的函数）。
 2. `TestEvalCorpus` —— precision / recall 仍在 0.95 以上。
 3. 扫描吞吐不低于基线的 80%（新版本可能引入更重的正则）。
 
@@ -215,7 +215,7 @@ rm internal/protocol/zz_probe_test.go
 
 | 项 | 值 |
 |---|---|
-| 上次审查 | 2026-12-26，commit `4114c8b` |
+| 上次审查 | 2026-12-28，commit `ce9dc79` |
 | 审查结论 | [magpie-review.md](magpie-review.md) |
 | 已借鉴并实现 | 5 项（见该文档第 6 节） |
 | 明确不做 | 直接引入代码、钱包/助记词规则 |
@@ -304,6 +304,7 @@ git log --oneline -30 -- internal/redact internal/masking internal/gateway
 | 2026-11-24 | `v2.0.0-rc.9` | 26 | `41ff2dd` | 对照 cpa-reductant + CPA 路由表；补 `xai-tts`、`codex-alpha-search`、Realtime 全匹配、`/v1/tunnel` |
 | 2026-12-02 | `v2.0.0-rc.9` → `v2.0.0-rc.16` | 26 → 27 | `d381aaa` | 升 betterleaks 到 rc.16（新增 11 条规则，无删除），评估集加智谱 `zhipu-api-key` 用例，precision/recall 仍 1.000；CPA 新增 `/muse-code/search` 与 `/browser_open`（未登记，已补）；magpie 无新能力可借鉴 |
 | 2026-12-26 | `v2.0.0-rc.16` → `v2.0.3` | 27 → 27 | `4114c8b` | 升 betterleaks 到正式版（默认规则 486 → 506 条），连带 `klauspost/compress` 升到 v1.20.2，修掉 zstd 请求体可触发的 panic（GO-2026-6865）；`openai-realtime-http` 加 `POST /v1/live`，`openai-responses` 加 `/responses/input_tokens`；CPA 新增的 `/v1/files` 只收视频，维持透传；对照 magpie 修 4 处：data URI 后的文本漏扫、`reasoning_opaque` 被改写、媒体 URL 被还原、Markdown 粗体标签漏检；其余漏检与误报见 magpie-review.md §6.4 |
+| 2026-12-28 | `v2.0.3` → `v2.0.3` | 27 → 27 | `ce9dc79` | 版本和适配器数量无变化，已核对。CPA `3fd0027` 路由表未变；补登记两条按 call_id 升级的旁路 WebSocket，默认拒绝。补对话中 Cookie 的 sid/sessionid 检测；规则 7 → 8，评估 45 → 46，精确率与召回率均 1.000。govulncheck 未发现漏洞。 |
 
 **记录模板**：
 

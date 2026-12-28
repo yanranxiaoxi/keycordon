@@ -1141,7 +1141,7 @@ audit:
 | 76 | 客户端发送 `Accept-Encoding`，上游按此压缩 | 响应压缩影响还原 | 响应侧统一按 `Content-Encoding` 解压后再还原，并保持客户端可接受的编码不变（或解压后以 identity 返回） |
 | 77 | 同一请求里既有 `?key=` 又有 `Authorization`，且都用于上游认证 | 冲突 | 全部原样转发，不做仲裁（CPA 侧自己处理）；代理只用它们做调用方识别 |
 | 78 | 审计日志与请求处理在同一 goroutine | 磁盘慢时拖慢请求 | 异步有界队列（#64） |
-| 79 | 客户端把 API key 放在 `Cookie` 里 | 未被识别为调用方，也未被替换 | 不处理；若确实存在这种客户端，需新增凭据来源配置 |
+| 79 | 客户端把 API key 放在 `Cookie` 里 | 未被识别为调用方，也未被替换 | 不处理请求头；粘贴在对话文本里的 Cookie 另由 `session-cookie` 规则检测 `sid`、`sessionid`（至少 8 字符），不要求相邻 Cookie 名为英文 |
 
 ### 10.7 缓存（补充）
 
@@ -1440,7 +1440,7 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 | `litellm-extraction` | `POST /extraction`、`/v1/extraction` | 是（`state` + `fields[].instructions`） | P1 | 抽取模型；`images[]` 冻结 |
 | `litellm-ocr` | `POST /ocr`、`/v1/ocr` | 是（`text` 等） | P1 | 图片本体冻结 |
 | `litellm-tokenize` | `POST /tokenize`、`/v1/tokenize` | 是（`text` / `messages`） | P1 | 只有请求 |
-| `ws-unsupported` | WebSocket 升级到 `/responses`、`/v1/realtime*`、`/live`、`BidiGenerateContent`、`/v1/tunnel` | 不支持 | M5 | 按 `unsupported_ai_policy` 处理（默认 501、426） |
+| `websocket-ai` | WebSocket 升级到 `/responses`、`/v1/realtime*`、`/live`、`BidiGenerateContent`、`/v1/tunnel`，含 CPA 旁路 `/v1/live/:call_id` 和 `/v1/realtime/calls/:call_id` | 不支持 | M5 | 按 `unsupported_ai_policy` 处理（默认 501）；两条旁路的普通 GET 仍透传 |
 | `xai-tts` | `POST /tts` | 是（只扫 `text` / `input`） | P1 | xAI 自己的 TTS，字段是 `text`、`voice_id`、`language`，不是 OpenAI 的 `input`；CPA 暴露为 `POST /v1/tts` |
 | `codex-alpha-search` | `POST /alpha/search`、`/backend-api/codex/alpha/search` | 是（只扫 `commands`） | P1 | Codex 独立搜索端点，用户查询在 `commands.search_query[].q`；`id`/`model`/`prompt_cache_key` 冻结 |
 | `muse-code` | `POST /muse-code/search`、`POST /muse-code/browser_open` | 是（全字段） | P1 | Muse Code CLI 的自有端点，CPA 把 body 原样转给 Meta。请求体形状未公开、只有几百字节，因此扫全部字符串而不是猜字段表；`GET /muse-code/config`、`/models` 无 body，仍透传 |
@@ -1473,4 +1473,3 @@ i7-14650HX，单线程，`go test ./internal/rewrite -run TestScaleTable`（`SCA
 **比对方多覆盖的**：`/v1/embeddings`、`/v1/moderations`、`/v1/rerank`、LiteLLM 的 `/decisions`、`/systemone`、`/extraction`、`/ocr`、`/tokenize`、Anthropic Message Batches、Ollama `/api/chat`、`/api/generate`、Codex 的 `/alpha/search`、Muse Code 的 `/muse-code/search` 与 `/muse-code/browser_open`、Vertex 的 `rawPredict`/`streamRawPredict`。
 
 **刻意不支持（返回 501 / 426，不会静默放行）**：所有 WebSocket 升级（`/v1/responses`、`/v1/realtime*`、`/v1/live`、`/v1/tunnel`、`BidiGenerateContent`）和 Realtime 的 HTTP 控制端点（`/v1/realtime/*`、`POST /v1/live`）。对方声称支持 WebSocket 客户端经它转发，但上游仍是 HTTP——keycordon 选择明确拒绝，由客户端回退到 HTTP。
-

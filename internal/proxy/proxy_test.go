@@ -269,11 +269,13 @@ func TestNonLoopbackRequiresCredential(t *testing.T) {
 
 func TestUnsupported(t *testing.T) {
 	ps, _ := newProxy(t, nil)
-	resp, _ := do(t, "GET", ps.URL+"/v1/responses", nil, map[string]string{"Connection": "Upgrade", "Upgrade": "websocket"})
-	if resp.StatusCode != http.StatusNotImplemented {
-		t.Fatalf("ws: %d", resp.StatusCode)
+	for _, path := range []string{"/v1/responses", "/v1/live/call_1", "/v1/realtime/calls/call_1"} {
+		resp, _ := do(t, "GET", ps.URL+path, nil, map[string]string{"Connection": "Upgrade", "Upgrade": "websocket"})
+		if resp.StatusCode != http.StatusNotImplemented {
+			t.Fatalf("ws %s: %d", path, resp.StatusCode)
+		}
 	}
-	resp, _ = do(t, "POST", ps.URL+"/v1/realtime/sessions", []byte(`{}`), nil)
+	resp, _ := do(t, "POST", ps.URL+"/v1/realtime/sessions", []byte(`{}`), nil)
 	if resp.StatusCode != http.StatusNotImplemented {
 		t.Fatalf("realtime: %d", resp.StatusCode)
 	}

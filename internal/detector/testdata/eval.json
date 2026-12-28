@@ -2,6 +2,12 @@
   "description": "Masking evaluation corpus. Each case is a text an agent sends, with the values that must be masked (want) and those that must go as written (keep). Nothing here is anyone's data: every value is made up. A case may have both, and a value in neither list is not scored.",
   "cases": [
     {
+      "id": "localized-cookie",
+      "text": "Cookie: 用户=张三; sid=8f12k9xk2m1q; sessionid=ab10ef0123456789; theme=dark",
+      "want": ["8f12k9xk2m1q", "ab10ef0123456789"],
+      "keep": ["张三", "dark"]
+    },
+    {
       "id": "env-dump",
       "text": "OPENAI_API_KEY=sk-proj-AbCdEf1234567890GhIjKlMnOpQrStUvWx\nAWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\nLOG_LEVEL=debug\nTOKEN_TTL=3600",
       "want": [
