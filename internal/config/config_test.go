@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestExampleMatchesDefaults(t *testing.T) {
+	clearOverrides(t)
 	c, err := Load("../../keycordon.example.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +91,7 @@ func TestLimitsDefaults(t *testing.T) {
 // into the image, so the log settings have to be changeable from the
 // environment without rebuilding it.
 func TestLogEnvOverrides(t *testing.T) {
+	clearOverrides(t)
 	t.Setenv("KEYCORDON_LOG_LEVEL", "debug")
 	t.Setenv("KEYCORDON_LOG_USAGE", "1")
 	c, err := Load("../../keycordon.example.yaml")
@@ -100,5 +103,60 @@ func TestLogEnvOverrides(t *testing.T) {
 	}
 	if def := Default(); def.Log.Usage {
 		t.Fatal("usage logging must stay off by default")
+	}
+}
+
+func clearOverrides(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"LOG_LEVEL", "LOG_USAGE", "SCAN_TIMEOUT", "MAX_JSON_DEPTH", "MAX_BODY_BYTES", "MAX_DECODED_BYTES", "MAX_RESPONSE_BYTES"} {
+		t.Setenv("KEYCORDON_"+name, "")
+	}
+}
+
+func TestLimitEnvOverrides(t *testing.T) {
+	clearOverrides(t)
+	path := filepath.Join(t.TempDir(), "limits.yaml")
+	if err := os.WriteFile(path, []byte("limits:\n  scan_timeout: 7s\n  max_body_bytes: 12345\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KEYCORDON_SCAN_TIMEOUT", "  ")
+	c, err := Load(path)
+	if err != nil || c.Limits.ScanTimeout != 7*time.Second || c.Limits.MaxBodyBytes != 12345 {
+		t.Fatalf("empty override changed YAML: %+v, %v", c, err)
+	}
+	t.Setenv("KEYCORDON_SCAN_TIMEOUT", " 10s ")
+	t.Setenv("KEYCORDON_MAX_BODY_BYTES", "32MiB")
+	t.Setenv("KEYCORDON_MAX_DECODED_BYTES", "67108864")
+	t.Setenv("KEYCORDON_MAX_RESPONSE_BYTES", "512 kib")
+	t.Setenv("KEYCORDON_MAX_JSON_DEPTH", "256")
+	want := Limits{ScanTimeout: 10 * time.Second, MaxBodyBytes: 32 << 20, MaxDecodedBytes: 64 << 20, MaxResponseBytes: 512 << 10, MaxJSONDepth: 256}
+	for _, file := range []string{path, ""} {
+		c, err = Load(file)
+		if err != nil || c.Limits != want {
+			t.Fatalf("%q: %+v, %v", file, c, err)
+		}
+	}
+	if Default().Limits.ScanTimeout != 2*time.Second {
+		t.Fatal("environment leaked into SDK defaults")
+	}
+}
+
+func TestInvalidLimitEnv(t *testing.T) {
+	clearOverrides(t)
+	for name, values := range map[string][]string{
+		"KEYCORDON_SCAN_TIMEOUT":       {"0s", "-1s", "10", "invalid-secret"},
+		"KEYCORDON_MAX_JSON_DEPTH":     {"7", "8.5", "9999999999999999999999"},
+		"KEYCORDON_MAX_BODY_BYTES":     {"0", "-1", "1.5MiB", "32MB", "GiB"},
+		"KEYCORDON_MAX_DECODED_BYTES":  {"9223372036854775807", "8589934592GiB"},
+		"KEYCORDON_MAX_RESPONSE_BYTES": {"123invalid", "0B"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, v := range values {
+				t.Setenv(name, v)
+				if _, err := Load(""); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "invalid-secret") {
+					t.Errorf("%s=%s: %v", name, v, err)
+				}
+			}
+		})
 	}
 }

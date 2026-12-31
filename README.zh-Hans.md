@@ -137,8 +137,37 @@ rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
 Anthropic 的 `input_tokens` 只算未命中部分，所以会加上 `cache_read_input_tokens` 与
 `cache_creation_input_tokens`。不做这一步，一个缓存良好的 Claude 请求会算出 266666%。
 
-容器里配置文件打在镜像内，想临时开启不必重建：`KEYCORDON_LOG_LEVEL=debug`、
-`KEYCORDON_LOG_USAGE=1`（环境变量优先于配置文件）。
+## 环境变量
+
+下表列出 `keycordon serve` 支持的全部应用运行时变量。限制项和日志项的优先级为 **非空环境变量 > YAML > 默认值**。
+空值或纯空白不覆盖原配置。限制项无效时拒绝启动，报错指出变量名，不回显变量值。以下设置不作用于嵌入式 SDK 或 CLIProxyAPI 原生插件。
+
+| 环境变量 | YAML 配置项 | 默认值 | 用途和示例 |
+|---|---|---|---|
+| `KEYCORDON_SCAN_TIMEOUT` | `limits.scan_timeout` | `2s` | 单次请求的扫描与改写时限，不是上游响应超时。使用正的 Go 时长，如 `500ms`、`10s`、`1m`。 |
+| `KEYCORDON_MAX_BODY_BYTES` | `limits.max_body_bytes` | `8MiB` | 解压前的请求体上限，超限返回 HTTP 413。 |
+| `KEYCORDON_MAX_DECODED_BYTES` | `limits.max_decoded_bytes` | `16MiB` | 解码后的请求体上限，未压缩请求也受此限制，超限返回 HTTP 413。 |
+| `KEYCORDON_MAX_RESPONSE_BYTES` | `limits.max_response_bytes` | `16MiB` | 非流式响应还原的缓冲上限，超限则原样透传，不还原占位符。 |
+| `KEYCORDON_MAX_JSON_DEPTH` | `limits.max_json_depth` | `128` | 请求 JSON 的最大嵌套深度，整数且不小于 `8`。 |
+| `KEYCORDON_LOG_LEVEL` | `log.level` | `info` | `debug`、`info`、`warn` 或 `error`，无效值回退到 `info`。 |
+| `KEYCORDON_LOG_USAGE` | `log.usage` | `false` | `1`、`true`、`yes`、`on` 开启用量日志，不区分大小写；其他非空值关闭。 |
+| `KEYCORDON_MASTER_KEY` | 变量名由 `vault.master_key_env` 指定 | 未设置 | 至少 32 字节的密钥，使用十六进制或 Base64 编码。`env` 模式必填，`file` 模式优先于文件，`process` 模式忽略。请安全注入，不要提交到仓库。 |
+
+字节上限接受正整数，可直接填写字节数，或带 `B`、`KiB`、`MiB`、`GiB` 后缀，不区分大小写。
+例如 `33554432` 与 `32MiB` 等价。若要放行同样大小的未压缩请求，解码上限不应低于原始上限。提高上限可能增加并发时的内存占用。
+
+如果遇到 `detector: context deadline exceeded`（HTTP 503），建议先**只提高扫描时限**。
+将以下内容合并到现有 Compose 服务，升级到包含此功能的镜像后重新创建容器：
+
+```yaml
+environment:
+  KEYCORDON_SCAN_TIMEOUT: "10s"
+```
+
+**仅 cpa-gate 集成使用**：集成镜像还读取 `KEYCORDON_UPSTREAM`（未设置时使用 `CPA_MANAGEMENT_URL`）、
+`KEYCORDON_ENABLED`（门户集成开关）、`KEYCORDON_URL`（展示给客户端的基址）和 `KEYCORDON_DEFAULT_ON`
+（`0`/`false` 默认关闭，`1`/`true` 默认开启，`force` 强制开启）。启动脚本要求设置 `KEYCORDON_MASTER_KEY`。
+独立运行 KeyCordon 时请用 `-upstream` 或 YAML 的 `upstream` 指定上游。
 
 ## 检测质量
 

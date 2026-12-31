@@ -146,8 +146,40 @@ already include the cached part; Anthropic's counts only the uncached part, so
 `cache_read_input_tokens` and `cache_creation_input_tokens` are added in. Without that, a
 well-cached Claude request would report 266666%.
 
-In a container the config file is baked into the image, so these can be switched on without a
-rebuild: `KEYCORDON_LOG_LEVEL=debug`, `KEYCORDON_LOG_USAGE=1` (the environment wins over the file).
+## Environment variables
+
+These are all application-specific runtime variables for `keycordon serve`. Non-empty limit and
+log settings override YAML, which overrides the defaults below. Blank values are ignored. Invalid
+limits prevent startup and identify the variable without printing its value. These settings do not
+configure the embedded SDK or the native CLIProxyAPI plugin.
+
+| Variable | YAML setting | Default | Meaning and examples |
+|---|---|---|---|
+| `KEYCORDON_SCAN_TIMEOUT` | `limits.scan_timeout` | `2s` | Positive Go duration for scanning and rewriting a request, e.g. `500ms`, `10s`, `1m`. Not an upstream timeout. |
+| `KEYCORDON_MAX_BODY_BYTES` | `limits.max_body_bytes` | `8MiB` | Request body before decompression. Exceeding it returns HTTP 413. |
+| `KEYCORDON_MAX_DECODED_BYTES` | `limits.max_decoded_bytes` | `16MiB` | Decoded request body, including uncompressed input. Exceeding it returns HTTP 413. |
+| `KEYCORDON_MAX_RESPONSE_BYTES` | `limits.max_response_bytes` | `16MiB` | Buffer limit for non-streaming restoration. Larger responses pass through without restoration. |
+| `KEYCORDON_MAX_JSON_DEPTH` | `limits.max_json_depth` | `128` | Maximum request JSON nesting depth. Integer of at least `8`. |
+| `KEYCORDON_LOG_LEVEL` | `log.level` | `info` | `debug`, `info`, `warn` or `error`. Invalid levels fall back to `info`. |
+| `KEYCORDON_LOG_USAGE` | `log.usage` | `false` | `1`, `true`, `yes` or `on` enable usage logging (case-insensitive); other non-empty values disable it. |
+| `KEYCORDON_MASTER_KEY` | name set by `vault.master_key_env` | unset | Hex or Base64 encoding of at least 32 bytes. Required for `env` scope, overrides the key file in `file` scope, ignored in `process` scope. Inject securely; do not commit it. |
+
+Byte limits accept positive whole bytes or `B`, `KiB`, `MiB`, `GiB` (case-insensitive).
+`33554432` and `32MiB` are equivalent. Keep the decoded limit at least as high as the raw limit
+to allow uncompressed requests of that size. Larger limits can increase memory use under load.
+
+For `detector: context deadline exceeded` (HTTP 503), start by raising **only** the scan timeout.
+Merge this into the existing Compose service and recreate the container with an updated image:
+
+```yaml
+environment:
+  KEYCORDON_SCAN_TIMEOUT: "10s"
+```
+
+**cpa-gate integration only:** The bundled image also uses `KEYCORDON_UPSTREAM` (falls back to
+`CPA_MANAGEMENT_URL`), `KEYCORDON_ENABLED` (portal integration), `KEYCORDON_URL` (client-facing
+base URL) and `KEYCORDON_DEFAULT_ON` (`0`/`false`, `1`/`true` or `force`). Its entrypoint requires
+`KEYCORDON_MASTER_KEY`. For standalone KeyCordon use `-upstream` or YAML `upstream` instead.
 
 ## Detection quality
 

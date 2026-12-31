@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -177,7 +179,7 @@ func (c *Config) applyDefaults() {
 	def(&c.Log.Format, "text")
 }
 
-// Load reads a YAML file. An empty path returns the defaults.
+// Load reads optional YAML, fills defaults and applies environment overrides.
 func Load(path string) (*Config, error) {
 	c := &Config{}
 	if path != "" {
@@ -192,20 +194,78 @@ func Load(path string) (*Config, error) {
 		}
 	}
 	c.applyDefaults()
-	c.applyEnv()
+	if err := c.applyEnv(); err != nil {
+		return nil, err
+	}
 	return c, c.Validate()
 }
 
-// applyEnv lets a container change the log settings without rewriting the
-// image's config file. Environment wins over the file, which is the usual
-// convention when the file is baked into an image.
-func (c *Config) applyEnv() {
+// applyEnv overrides settings baked into container images. Never echo a
+// malformed value: it may be a secret supplied under the wrong variable.
+func (c *Config) applyEnv() error {
 	if v := strings.TrimSpace(os.Getenv("KEYCORDON_LOG_LEVEL")); v != "" {
 		c.Log.Level = v
 	}
 	if v := strings.TrimSpace(os.Getenv("KEYCORDON_LOG_USAGE")); v != "" {
 		c.Log.Usage = truthy(v)
 	}
+	if v := strings.TrimSpace(os.Getenv("KEYCORDON_SCAN_TIMEOUT")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return errors.New("KEYCORDON_SCAN_TIMEOUT: expected a positive duration such as 10s")
+		}
+		c.Limits.ScanTimeout = d
+	}
+	if v := strings.TrimSpace(os.Getenv("KEYCORDON_MAX_JSON_DEPTH")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 8 {
+			return errors.New("KEYCORDON_MAX_JSON_DEPTH: expected an integer of at least 8")
+		}
+		c.Limits.MaxJSONDepth = n
+	}
+	for _, limit := range []struct {
+		name string
+		dst  *int64
+	}{
+		{"KEYCORDON_MAX_BODY_BYTES", &c.Limits.MaxBodyBytes},
+		{"KEYCORDON_MAX_DECODED_BYTES", &c.Limits.MaxDecodedBytes},
+		{"KEYCORDON_MAX_RESPONSE_BYTES", &c.Limits.MaxResponseBytes},
+	} {
+		if v := strings.TrimSpace(os.Getenv(limit.name)); v != "" {
+			n, ok := parseBytes(v)
+			if !ok {
+				return fmt.Errorf("%s: expected a positive byte count, optionally suffixed with B, KiB, MiB or GiB", limit.name)
+			}
+			*limit.dst = n
+		}
+	}
+	return nil
+}
+
+func parseBytes(s string) (int64, bool) {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	n, err := strconv.ParseInt(s[:i], 10, 64)
+	var unit int64
+	switch strings.ToLower(strings.TrimSpace(s[i:])) {
+	case "", "b":
+		unit = 1
+	case "kib":
+		unit = 1 << 10
+	case "mib":
+		unit = 1 << 20
+	case "gib":
+		unit = 1 << 30
+	default:
+		return 0, false
+	}
+	// The proxy reads limit+1 bytes to detect overflow.
+	if err != nil || n <= 0 || n > (math.MaxInt64-1)/unit {
+		return 0, false
+	}
+	return n * unit, true
 }
 
 // truthy reads the spellings a shell offers for a boolean.
