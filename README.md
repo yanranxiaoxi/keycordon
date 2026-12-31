@@ -119,6 +119,8 @@ Every filtered request logs one `request filtered` line:
 | `replaced` / `rules` | Replacements, grouped by rule ID (`known` means a match against the known-secret index) |
 | `injected` / `inject` | Whether the placeholder notice was injected; `inject` gives the reason |
 | `units` / `frozen` | Text units (counting both sides of an image separately) and memo hits |
+| `deduplicated_units` / `deduplicated_bytes` | Duplicate JSON texts with the same detector prefix within this request; bytes exclude prefixes and chunk overlap |
+| `long_encoded_runs` / `long_encoded_bytes` / `largest_encoded_run_bytes` | Count, total and maximum length of runs of at least 2,048 standard Base64 characters (including padding) in fresh detector units before chunking. Diagnostic only; not a reason to skip scanning. |
 | `body_bytes` / `decoded_bytes` | Request size before / after decompression |
 | `binary_units_skipped` / `binary_bytes_skipped` | Number and encoded size of binary segments skipped in JSON |
 | `chunks` / `scan_bytes` | Planned detector fragments and bytes including context, overlaps and full passes, not completed work on timeout |
@@ -127,6 +129,7 @@ Every filtered request logs one `request filtered` line:
 | `read_ms` / `scan_ms` | Time to read and decode / time to detect and rewrite |
 
 Failed scans also log sizes, counts and timings, not the raw path, request content or custom JSON field names.
+The bundled `bare-random-token` heuristic considers 16–256 ASCII token characters plus up to two `=` signs. A single pass locates candidates, preserving the original expression's suffix matches on longer strings. This is not a universal key length limit: structured rules, decoding and known-value matching still see the full input. An arbitrary long opaque credential need not have a recognizable prefix; a suffix match alone does not mask the entire credential.
 Standalone binary data URIs retain their existing handling. For a JSON string holding bare PNG base64
 or text, Markdown or HTML containing `data:image/png;base64,`, the new fast path skips only validated
 PNG segments of at least 4 KiB with no extra metadata and bounded decompression. Surrounding text is

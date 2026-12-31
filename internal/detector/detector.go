@@ -89,6 +89,9 @@ func New(opts Options) (*Detector, error) {
 		scan.WithAllowSignatures(),
 		scan.WithLogger(logger),
 	}
+	if opts.RulesFile == "" {
+		scanOpts = append(scanOpts, scan.WithRegexEngine(candidateEngine{}))
+	}
 	s, err := scan.New(cfg, scanOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("detector: build scanner: %w", err)

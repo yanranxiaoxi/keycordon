@@ -68,8 +68,10 @@ type Result struct {
 	InjectReason string
 	// Units counts the strings that were scanned and Frozen those answered
 	// from the sent memo without detection.
-	Units  int
-	Frozen int
+	Units                                                     int
+	Frozen                                                    int
+	DeduplicatedUnits, DeduplicatedBytes                      int
+	LongEncodedRuns, LongEncodedBytes, LargestEncodedRunBytes int
 	// Counts exclude memo hits from detector work, and survive scan failures.
 	BinaryUnitsSkipped, BinaryBytesSkipped int
 	ScanBytes, Chunks, LargestUnitBytes    int
@@ -111,11 +113,16 @@ type link struct {
 	node *jsonx.Node
 }
 
-func (u *unit) rawRange(a, b int) (int, int) {
+func (u *unit) rawRange(cursors map[*jsonx.Node]*jsonx.RangeCursor, a, b int) (int, int) {
 	a += u.offset
 	b += u.offset
 	for _, l := range u.chain {
-		a, b = l.doc.RawRange(l.node, a, b)
+		cur := cursors[l.node]
+		if cur == nil {
+			cur = &jsonx.RangeCursor{}
+			cursors[l.node] = cur
+		}
+		a, b = cur.Map(l.doc, l.node, a, b)
 		// Offsets are now inside the raw text of l.doc, which is the decoded
 		// text of the next (outer) link.
 	}
@@ -304,6 +311,11 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 	// string would run on one core. chunkSources records where each slice
 	// came from so the hits can be mapped back and merged.
 	var chunkSources []chunkSource
+	// Deduplicate only fresh detector inputs with identical field context.
+	// A known-only unit or a memo hit must never suppress a fresh scan.
+	type scanKey struct{ prefix, text string }
+	first := make(map[scanKey]int)
+	duplicate := make(map[int]int)
 
 	for i, u := range units {
 		if f, ok := rw.Sent.Get(c.ID(), rw.Upstream, u.prefix, u.text); ok {
@@ -314,6 +326,14 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 		if u.known {
 			continue
 		}
+		key := scanKey{u.prefix, u.text}
+		if prior, ok := first[key]; ok {
+			duplicate[i] = prior
+			res.DeduplicatedUnits++
+			res.DeduplicatedBytes += len(u.text)
+			continue
+		}
+		first[key] = i
 		res.observeUnit(u)
 		parts, split := rw.plan(u)
 		if !split {
@@ -360,14 +380,19 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 		if frozen[i] {
 			continue
 		}
+		if prior, ok := duplicate[i]; ok {
+			spans[i] = spans[prior]
+			continue
+		}
 		spans[i] = rw.spans(u, found[i], c)
 	}
 	var edits []jsonx.Edit
+	cursors := make(map[*jsonx.Node]*jsonx.RangeCursor)
 	for i, u := range units {
 		for _, s := range spans[i] {
 			value := u.text[s.start:s.end]
 			ph := c.Placeholder(value)
-			a, b := u.rawRange(s.start, s.end)
+			a, b := u.rawRange(cursors, s.start, s.end)
 			edits = append(edits, jsonx.Edit{Start: a, End: b, Text: []byte(ph)})
 			res.Replaced[s.rule]++
 		}

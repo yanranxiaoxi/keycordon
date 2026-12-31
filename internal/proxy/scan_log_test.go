@@ -58,7 +58,8 @@ func TestScanDiagnostics(t *testing.T) {
 			if strings.Contains(line, "private") {
 				t.Fatal("scan log included private request data")
 			}
-			for _, field := range []string{"units", "frozen", "binary_units_skipped", "binary_bytes_skipped", "scan_bytes", "chunks", "largest_unit_bytes", "read_ms", "scan_ms"} {
+			for _, field := range []string{"units", "frozen", "binary_units_skipped", "binary_bytes_skipped", "scan_bytes", "chunks", "largest_unit_bytes", "read_ms", "scan_ms",
+				"deduplicated_units", "deduplicated_bytes", "long_encoded_runs", "long_encoded_bytes", "largest_encoded_run_bytes"} {
 				fieldMillis(t, line, " "+field+"=")
 			}
 			if !strings.Contains(line, " largest_unit_path=") || fieldMillis(t, line, " body_bytes=") != int64(len(compressed)) ||

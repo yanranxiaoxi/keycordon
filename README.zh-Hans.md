@@ -113,6 +113,8 @@ rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
 | `replaced` / `rules` | 替换次数，按规则 ID 分组（`known` 表示命中已知密钥回扫） |
 | `injected` / `inject` | 是否注入占位符说明；`inject` 给出原因 |
 | `units` / `frozen` | 文本单元数（图片两侧分开计数）及命中历史缓存的数量 |
+| `deduplicated_units` / `deduplicated_bytes` | 同一请求内复用检测结果的同前缀、同内容 JSON 文本数及其字节数，不含前缀和分块重叠 |
+| `long_encoded_runs` / `long_encoded_bytes` / `largest_encoded_run_bytes` | 去重后、分块前待检测文本中连续至少 2,048 个标准 Base64 字符（含填充）的段数、总字节数、最大段长度。仅用于诊断，不据此跳过扫描。 |
 | `body_bytes` / `decoded_bytes` | 请求体解压前 / 后大小 |
 | `binary_units_skipped` / `binary_bytes_skipped` | JSON 中跳过的二进制片段数和编码字节数 |
 | `chunks` / `scan_bytes` | 计划交给检测器的片段数和字节数，含上下文前缀、重叠和整段复查，不代表超时时已完成的工作量 |
@@ -121,6 +123,7 @@ rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
 | `read_ms` / `scan_ms` | 读取并解压的耗时 / 检测与改写的耗时 |
 
 扫描失败时也会记录上述大小、计数和耗时，不记录原始路径、请求内容或自定义 JSON 字段名。
+内置 `bare-random-token` 仅对 16–256 个候选 ASCII 字符及最多两个 `=` 做启发式检测。单遍定位保留了旧正则对更长字符串末尾的匹配行为。这不是所有凭据的长度上限；结构化规则、解码和已知值匹配仍处理完整输入。任意超长令牌未必有可识别前缀，仅命中尾部也不代表整条令牌已脱敏。
 独立的二进制 Data URI 保持原有处理方式。对于 JSON 字符串中的裸 PNG Base64（须独占字段）或
 混在文字、Markdown、HTML 中的 `data:image/png;base64,`，仅在载荷至少 4 KiB、结构和校验完整、
 无附加元数据且解压在安全限额内时跳过图片片段。图片前后的文字仍要扫描。其他混合格式或无法验证的

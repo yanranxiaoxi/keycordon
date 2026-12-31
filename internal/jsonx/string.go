@@ -4,6 +4,7 @@
 package jsonx
 
 import (
+	"bytes"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -49,7 +50,7 @@ func (p *parser) str() (*Node, error) {
 	p.pos++ // closing quote
 	n := &Node{Kind: String, Start: start, End: p.pos, escaped: escaped}
 	if escaped {
-		n.Str = decodeBody(body, nil)
+		n.Str = decodeBody(body)
 	} else {
 		n.Str = string(body)
 	}
@@ -81,46 +82,36 @@ func hex4(b []byte) rune {
 	return rune(hexVal(b[0])<<12 | hexVal(b[1])<<8 | hexVal(b[2])<<4 | hexVal(b[3]))
 }
 
-// span maps one decoded byte to the raw escape unit that produced it.
-type span struct{ start, end int32 }
-
-// decodeBody decodes a validated string body. When spans is non-nil, it
-// receives one entry per decoded byte giving the raw unit's body offsets.
-func decodeBody(body []byte, spans *[]span) string {
-	var sb strings.Builder
-	sb.Grow(len(body))
-	emit := func(s string, rs, re int) {
-		sb.WriteString(s)
-		if spans != nil {
-			for range len(s) {
-				*spans = append(*spans, span{int32(rs), int32(re)})
-			}
+// escape decodes one validated JSON escape, including a surrogate pair.
+func escape(body []byte) (rune, int) {
+	if body[1] != 'u' {
+		return rune(unescapeChar(body[1])), 2
+	}
+	r := hex4(body[2:6])
+	if utf16.IsSurrogate(r) && len(body) >= 12 && body[6] == '\\' && body[7] == 'u' {
+		if pair := utf16.DecodeRune(r, hex4(body[8:12])); pair != utf8.RuneError {
+			return pair, 12
 		}
 	}
-	for i := 0; i < len(body); {
-		c := body[i]
-		if c != '\\' {
-			_, size := utf8.DecodeRune(body[i:])
-			emit(string(body[i:i+size]), i, i+size)
-			i += size
-			continue
+	if !utf8.ValidRune(r) {
+		return utf8.RuneError, 6
+	}
+	return r, 6
+}
+
+func decodeBody(body []byte) string {
+	var sb strings.Builder
+	sb.Grow(len(body))
+	for len(body) > 0 {
+		i := bytes.IndexByte(body, '\\')
+		if i < 0 {
+			sb.Write(body)
+			break
 		}
-		switch body[i+1] {
-		case 'u':
-			r := hex4(body[i+2 : i+6])
-			end := i + 6
-			if utf16.IsSurrogate(r) && end+6 <= len(body) && body[end] == '\\' && body[end+1] == 'u' {
-				if r2 := hex4(body[end+2 : end+6]); utf16.DecodeRune(r, r2) != utf8.RuneError {
-					r = utf16.DecodeRune(r, r2)
-					end += 6
-				}
-			}
-			emit(string(r), i, end)
-			i = end
-		default:
-			emit(string(unescapeChar(body[i+1])), i, i+2)
-			i += 2
-		}
+		sb.Write(body[:i])
+		r, n := escape(body[i:])
+		sb.WriteRune(r)
+		body = body[i+n:]
 	}
 	return sb.String()
 }

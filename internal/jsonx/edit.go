@@ -3,27 +3,52 @@
 
 package jsonx
 
-// RawRange maps the decoded byte range [from, to) of a String node to an
-// absolute byte range in the raw document. Ranges that cut through an escape
-// sequence are widened to cover the whole sequence.
+import "unicode/utf8"
+
+// RangeCursor maps decoded spans in document order, without a per-byte index.
+// Use one cursor per string in a rewrite. Out-of-order calls rewind safely.
+type RangeCursor struct{ raw, decoded int }
+
 func (d *Doc) RawRange(n *Node, from, to int) (int, int) {
-	bodyStart := n.Start + 1
+	var cur RangeCursor
+	return cur.Map(d, n, from, to)
+}
+
+func (c *RangeCursor) Map(d *Doc, n *Node, from, to int) (int, int) {
+	base := n.Start + 1
 	if !n.escaped {
-		return bodyStart + from, bodyStart + to
+		return base + from, base + to
 	}
-	var spans []span
-	decodeBody(d.Raw[bodyStart:n.End-1], &spans)
-	if from >= len(spans) {
-		return n.End - 1, n.End - 1
+	if from < c.decoded {
+		*c = RangeCursor{}
 	}
-	if to > len(spans) {
-		to = len(spans)
+	b := d.RawBody(n)
+	start := -1
+	for c.raw < len(b) {
+		width, decoded := 1, 1
+		if b[c.raw] == '\\' {
+			r, w := escape(b[c.raw:])
+			width, decoded = w, utf8.RuneLen(r)
+		} else if b[c.raw] >= utf8.RuneSelf {
+			_, width = utf8.DecodeRune(b[c.raw:])
+			decoded = width
+		}
+		if start < 0 && c.decoded+decoded > from {
+			start = base + c.raw
+			if to <= from {
+				return start, start
+			}
+		}
+		c.raw += width
+		c.decoded += decoded
+		if start >= 0 && c.decoded >= to {
+			return start, base + c.raw
+		}
 	}
-	if to <= from {
-		s := bodyStart + int(spans[from].start)
-		return s, s
+	if start < 0 {
+		start = base + len(b)
 	}
-	return bodyStart + int(spans[from].start), bodyStart + int(spans[to-1].end)
+	return start, base + len(b)
 }
 
 // RawBody returns the raw (still escaped) bytes between a String node's quotes.

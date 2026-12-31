@@ -19,6 +19,25 @@ func (r *Result) skipBinary(n int) {
 }
 
 func (r *Result) observeUnit(u *unit) {
+	// Diagnostic only: base64-shaped runs are not proof of binary content.
+	const threshold = 2048
+	if len(u.text) >= threshold {
+		for i := 0; i < len(u.text); {
+			if !isEncodedByte(u.text[i]) {
+				i++
+				continue
+			}
+			start := i
+			for i < len(u.text) && isEncodedByte(u.text[i]) {
+				i++
+			}
+			if size := i - start; size >= threshold {
+				r.LongEncodedRuns++
+				r.LongEncodedBytes += size
+				r.LargestEncodedRunBytes = max(r.LargestEncodedRunBytes, size)
+			}
+		}
+	}
 	if len(u.text) <= r.LargestUnitBytes {
 		return
 	}
