@@ -118,9 +118,20 @@ Every filtered request logs one `request filtered` line:
 |---|---|
 | `replaced` / `rules` | Replacements, grouped by rule ID (`known` means a match against the known-secret index) |
 | `injected` / `inject` | Whether the placeholder notice was injected; `inject` gives the reason |
-| `units` / `frozen` | Strings scanned; of those, how many replayed a previously sent form and skipped detection |
-| `body_bytes` | Request body size, before decompression |
+| `units` / `frozen` | Text units (counting both sides of an image separately) and memo hits |
+| `body_bytes` / `decoded_bytes` | Request size before / after decompression |
+| `binary_units_skipped` / `binary_bytes_skipped` | Number and encoded size of binary segments skipped in JSON |
+| `chunks` / `scan_bytes` | Planned detector fragments and bytes including context, overlaps and full passes, not completed work on timeout |
+| `largest_unit_bytes` / `largest_unit_path` | Largest uncached detector unit and fixed field category; unknown fields are `other` |
+| `scan_timeout_ms` | Configured scan deadline in milliseconds |
 | `read_ms` / `scan_ms` | Time to read and decode / time to detect and rewrite |
+
+Failed scans also log sizes, counts and timings, not the raw path, request content or custom JSON field names.
+Standalone binary data URIs retain their existing handling. For a JSON string holding bare PNG base64
+or text, Markdown or HTML containing `data:image/png;base64,`, the new fast path skips only validated
+PNG segments of at least 4 KiB with no extra metadata and bounded decompression. Surrounding text is
+still scanned. Other mixed formats and ambiguous segments follow the usual scan and can still time out.
+This is not OCR.
 
 `inject` takes one of: `added` (injected this request), `already_present` (the body already
 contains `[keycordon/1]`), `server_state` (a Responses API continuation whose history already

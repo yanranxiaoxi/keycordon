@@ -112,9 +112,19 @@ rerank、LiteLLM decisions / systemone / extraction / OCR、Muse Code 等。
 |---|---|
 | `replaced` / `rules` | 替换次数，按规则 ID 分组（`known` 表示命中已知密钥回扫） |
 | `injected` / `inject` | 是否注入占位符说明；`inject` 给出原因 |
-| `units` / `frozen` | 本次扫描的字符串数；其中多少条走上一次已发送的形态、跳过检测 |
-| `body_bytes` | 请求体大小（未解压） |
+| `units` / `frozen` | 文本单元数（图片两侧分开计数）及命中历史缓存的数量 |
+| `body_bytes` / `decoded_bytes` | 请求体解压前 / 后大小 |
+| `binary_units_skipped` / `binary_bytes_skipped` | JSON 中跳过的二进制片段数和编码字节数 |
+| `chunks` / `scan_bytes` | 计划交给检测器的片段数和字节数，含上下文前缀、重叠和整段复查，不代表超时时已完成的工作量 |
+| `largest_unit_bytes` / `largest_unit_path` | 未命中缓存的最大待检测文本长度及固定字段类别；未知字段只记 `other` |
+| `scan_timeout_ms` | 配置的扫描时限（毫秒） |
 | `read_ms` / `scan_ms` | 读取并解压的耗时 / 检测与改写的耗时 |
+
+扫描失败时也会记录上述大小、计数和耗时，不记录原始路径、请求内容或自定义 JSON 字段名。
+独立的二进制 Data URI 保持原有处理方式。对于 JSON 字符串中的裸 PNG Base64（须独占字段）或
+混在文字、Markdown、HTML 中的 `data:image/png;base64,`，仅在载荷至少 4 KiB、结构和校验完整、
+无附加元数据且解压在安全限额内时跳过图片片段。图片前后的文字仍要扫描。其他混合格式或无法验证的
+片段走原检测流程，可能仍会超时。此功能不检查图片像素中的文字。
 
 `inject` 的取值：`added`（本次注入）、`already_present`（请求体里已有 `[keycordon/1]`）、
 `server_state`（Responses API 续接，说明已在服务端历史）、`not_needed`、`disabled`、

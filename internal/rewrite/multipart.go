@@ -61,10 +61,13 @@ func (rw *Rewriter) Multipart(ctx context.Context, a *protocol.Adapter, raw []by
 	if len(units) == 0 {
 		return res, nil
 	}
+	res.Units = len(units)
 	var texts []string
 	for _, u := range units {
+		res.observeUnit(u)
 		texts = append(texts, u.prefix+u.text)
 	}
+	res.observeTexts(texts)
 	hits, err := rw.Detector.Scan(ctx, texts)
 	if err != nil {
 		return res, fmt.Errorf("detector: %w", err)

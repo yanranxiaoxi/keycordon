@@ -70,6 +70,10 @@ type Result struct {
 	// from the sent memo without detection.
 	Units  int
 	Frozen int
+	// Counts exclude memo hits from detector work, and survive scan failures.
+	BinaryUnitsSkipped, BinaryBytesSkipped int
+	ScanBytes, Chunks, LargestUnitBytes    int
+	LargestUnitPath                        string
 }
 
 // minLen is the shortest span that may be replaced. A text shorter than this
@@ -97,6 +101,7 @@ type unit struct {
 	text   string
 	prefix string
 	known  bool
+	offset int // decoded byte offset of a fragment within the innermost JSON string
 	// chain maps offsets in text to raw body offsets, innermost first.
 	chain []link
 }
@@ -107,6 +112,8 @@ type link struct {
 }
 
 func (u *unit) rawRange(a, b int) (int, int) {
+	a += u.offset
+	b += u.offset
 	for _, l := range u.chain {
 		a, b = l.doc.RawRange(l.node, a, b)
 		// Offsets are now inside the raw text of l.doc, which is the decoded
@@ -126,13 +133,12 @@ func (rw *Rewriter) JSON(ctx context.Context, a *protocol.Adapter, raw []byte, c
 	if err != nil {
 		return res, fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
-	units := rw.collect(a, doc, maxDepth)
+	units := rw.collect(a, doc, maxDepth, &res)
 	res.Units = len(units)
-	edits, frozen, err := rw.replace(ctx, units, c, res.Replaced)
+	edits, err := rw.replace(ctx, units, c, &res)
 	if err != nil {
 		return res, err
 	}
-	res.Frozen = frozen
 	if rw.Inject && a.Instruction != nil {
 		switch {
 		case !rw.InjectAlways && len(edits) == 0 && c.Len() == 0:
@@ -161,6 +167,9 @@ func (rw *Rewriter) JSON(ctx context.Context, a *protocol.Adapter, raw []byte, c
 	if err != nil {
 		return res, err
 	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
 	res.Body = body
 	return res, nil
 }
@@ -171,7 +180,7 @@ func continuesStoredResponse(root *jsonx.Node) bool {
 	return root.GetString("previous_response_id") != ""
 }
 
-func (rw *Rewriter) collect(a *protocol.Adapter, doc *jsonx.Doc, maxDepth int) []*unit {
+func (rw *Rewriter) collect(a *protocol.Adapter, doc *jsonx.Doc, maxDepth int, res *Result) []*unit {
 	var units []*unit
 	trust := !doc.DuplicateKeys
 	jsonx.Walk(doc.Root, func(path []string, n *jsonx.Node, parents []*jsonx.Node) {
@@ -179,6 +188,7 @@ func (rw *Rewriter) collect(a *protocol.Adapter, doc *jsonx.Doc, maxDepth int) [
 			return
 		}
 		if isBinaryDataURI(n.Str) {
+			res.skipBinary(len(n.Str))
 			return
 		}
 		known := false
@@ -188,7 +198,7 @@ func (rw *Rewriter) collect(a *protocol.Adapter, doc *jsonx.Doc, maxDepth int) [
 			}
 			known = a.KnownOnly.Match(path, parents, n)
 		}
-		units = rw.leafUnits(units, doc, n, contextKey(path, parents), known, nil, maxDepth-len(path))
+		units = rw.leafUnits(units, doc, n, contextKey(path, parents), known, nil, maxDepth-len(path), res)
 	})
 	return units
 }
@@ -203,15 +213,16 @@ func contextKey(path []string, parents []*jsonx.Node) string {
 // leafUnits adds the units for one string. Strings holding a JSON object or
 // array (tool call arguments) are parsed and their strings scanned
 // individually, so a secret is registered in its decoded form.
-func (rw *Rewriter) leafUnits(units []*unit, doc *jsonx.Doc, n *jsonx.Node, key string, known bool, outer []link, depth int) []*unit {
+func (rw *Rewriter) leafUnits(units []*unit, doc *jsonx.Doc, n *jsonx.Node, key string, known bool, outer []link, depth int, res *Result) []*unit {
 	chain := append([]link{{doc, n}}, outer...)
 	if t := strings.TrimSpace(n.Str); len(t) > 1 && (t[0] == '{' || t[0] == '[') && depth > 1 {
 		if inner, err := jsonx.Parse([]byte(n.Str), depth-1); err == nil && (inner.Root.Kind == jsonx.Object || inner.Root.Kind == jsonx.Array) {
 			jsonx.Walk(inner.Root, func(path []string, in *jsonx.Node, parents []*jsonx.Node) {
 				if isBinaryDataURI(in.Str) {
+					res.skipBinary(len(in.Str))
 					return
 				}
-				units = rw.leafUnits(units, inner, in, contextKey(path, parents), known, chain, depth-1-len(path))
+				units = rw.leafUnits(units, inner, in, contextKey(path, parents), known, chain, depth-1-len(path), res)
 			})
 			return units
 		}
@@ -228,7 +239,7 @@ func (rw *Rewriter) leafUnits(units []*unit, doc *jsonx.Doc, n *jsonx.Node, key 
 	if key != "" {
 		u.prefix = `"` + key + `": "`
 	}
-	return append(units, u)
+	return appendTextUnits(units, u, res)
 }
 
 // isBinaryDataURI reports strings that are, as a whole, a base64 data URI of
@@ -280,7 +291,7 @@ type chunkSource struct {
 	start int
 }
 
-func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller, counts map[string]int) ([]jsonx.Edit, int, error) {
+func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller, res *Result) ([]jsonx.Edit, error) {
 	// A text that has already been sent goes again exactly as it went (design
 	// 7.8). Its spans are frozen in the sent memo, so detection can be skipped
 	// for it entirely — an agent re-sends its whole history every turn, and
@@ -293,36 +304,40 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 	// string would run on one core. chunkSources records where each slice
 	// came from so the hits can be mapped back and merged.
 	var chunkSources []chunkSource
-	var idx []int
+
 	for i, u := range units {
 		if f, ok := rw.Sent.Get(c.ID(), rw.Upstream, u.prefix, u.text); ok {
 			spans[i], frozen[i] = fromVaultSpans(f), true
+			res.Frozen++
 			continue
 		}
 		if u.known {
 			continue
 		}
+		res.observeUnit(u)
 		parts, split := rw.plan(u)
 		if !split {
 			texts = append(texts, u.prefix+u.text)
-			idx = append(idx, i)
 			chunkSources = append(chunkSources, chunkSource{unit: i})
 			continue
 		}
 		for _, r := range parts {
 			texts = append(texts, u.prefix+u.text[r.start:r.end])
-			idx = append(idx, i)
 			chunkSources = append(chunkSources, chunkSource{unit: i, start: r.start})
 		}
+		// Keep whole-text coverage for unbounded and custom rules.
 		texts = append(texts, u.prefix+u.text)
-		idx = append(idx, i)
 		chunkSources = append(chunkSources, chunkSource{unit: i})
 	}
 	found := make([][]detector.Hit, len(units))
+	res.observeTexts(texts)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if len(texts) > 0 {
 		hits, err := rw.Detector.Scan(ctx, texts)
 		if err != nil {
-			return nil, 0, fmt.Errorf("detector: %w", err)
+			return nil, fmt.Errorf("detector: %w", err)
 		}
 		// Overlapping slices report the same secret more than once, and the
 		// same requirement that made the cut safe (a secret is never longer
@@ -341,10 +356,8 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 	// placeholder write marks the caller's known-value index dirty, and
 	// rebuilding that index per unit is quadratic in the number of secrets
 	// (1000 keys took 1.8 s instead of 6 ms).
-	nFrozen := 0
 	for i, u := range units {
 		if frozen[i] {
-			nFrozen++
 			continue
 		}
 		spans[i] = rw.spans(u, found[i], c)
@@ -356,10 +369,10 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 			ph := c.Placeholder(value)
 			a, b := u.rawRange(s.start, s.end)
 			edits = append(edits, jsonx.Edit{Start: a, End: b, Text: []byte(ph)})
-			counts[s.rule]++
+			res.Replaced[s.rule]++
 		}
 	}
-	return edits, nFrozen, nil
+	return edits, nil
 }
 
 // spans merges detector hits and known-secret matches for one unit, clips

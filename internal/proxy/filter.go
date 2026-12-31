@@ -117,13 +117,24 @@ func (s *Server) filter(w http.ResponseWriter, r *http.Request, a *protocol.Adap
 		return
 	}
 	scanTime := time.Since(start) - readTime
+	// Keep these fields available even if detection failed. LargestUnitPath
+	// is a fixed category from rewrite, never a caller-supplied JSON path.
+	attrs := []any{
+		"adapter", a.ID, "body_bytes", len(raw), "decoded_bytes", len(body),
+		"read_ms", readTime.Milliseconds(), "scan_ms", scanTime.Milliseconds(),
+		"scan_timeout_ms", s.cfg.Limits.ScanTimeout.Milliseconds(),
+		"units", res.Units, "frozen", res.Frozen,
+		"binary_units_skipped", res.BinaryUnitsSkipped, "binary_bytes_skipped", res.BinaryBytesSkipped,
+		"scan_bytes", res.ScanBytes, "chunks", res.Chunks,
+		"largest_unit_bytes", res.LargestUnitBytes, "largest_unit_path", res.LargestUnitPath,
+	}
 	if err != nil {
 		if errors.Is(err, rewrite.ErrBadRequest) {
 			writeError(w, http.StatusBadRequest, "keycordon_bad_request", "request body is not valid for this AI endpoint")
 			return
 		}
 		// Fail closed: an unscanned body is never forwarded.
-		s.log.Error("scan failed; request blocked", "adapter", a.ID, "path", r.URL.Path, "error", err.Error())
+		s.log.Error("scan failed; request blocked", append(attrs, "error", scanErrorLabel(err))...)
 		writeError(w, http.StatusServiceUnavailable, "keycordon_scan_failed", "secret scan failed; request was not forwarded")
 		return
 	}
@@ -147,18 +158,29 @@ func (s *Server) filter(w http.ResponseWriter, r *http.Request, a *protocol.Adap
 	// explainable: a request that replaced nothing still shows whether the
 	// scan happened (units), how much of the history was answered from the
 	// sent memo (frozen) and why the notice was or was not added.
-	attrs := []any{
-		"adapter", a.ID, "caller", shortID(callerID), "mode", s.cfg.Mode,
+	attrs = append(attrs,
+		"caller", shortID(callerID), "mode", s.cfg.Mode,
 		"replaced", res.Count(), "rules", res.Replaced, "injected", res.Injected,
-		"inject", res.InjectReason, "units", res.Units, "frozen", res.Frozen,
-		"body_bytes", len(raw), "read_ms", readTime.Milliseconds(), "scan_ms", scanTime.Milliseconds(),
-	}
+		"inject", res.InjectReason,
+	)
 	if worthInfo(s.cfg.Mode, res) {
 		s.log.Info("request filtered", attrs...)
 	} else {
 		s.log.Debug("request filtered", attrs...)
 	}
 	s.filtered.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, st)))
+}
+
+// Error messages can include input fragments or client-specific data.
+func scanErrorLabel(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "detector: context deadline exceeded"
+	case errors.Is(err, context.Canceled):
+		return "detector: context canceled"
+	default:
+		return "scan failed"
+	}
 }
 
 // worthInfo decides whether a filtered request deserves a line at info
