@@ -4,14 +4,13 @@ stages:
   - upload
   - docker
   - notify
-  - plugin
 
 # 流水线策略：
 #   - 默认分支的 push：nightly（可执行文件 + 镜像，都是 nightly）
 #   - 打 vX.Y.Z 标签：release（可执行文件 + 镜像，都是发布版本）
 #   - Merge Request、其它分支的 push 一律不创建流水线，
 #     因此不可能触发任何构建或上传
-#   - vX.Y.Z 标签发布成功后，依次重建 cpa-gate 和发布插件 patch
+#   - 正式包上传成功后，并行触发 cpa-gate 重建和插件 patch 发布
 workflow:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
@@ -346,6 +345,8 @@ docker-release:
 # Downstreams consume the uploaded package, independently of Docker Hub.
 # Do not forward global build variables (notably CONTAINER_IMAGE_NAME).
 .release-downstream:
+  stage: notify
+  needs: [upload]
   inherit:
     variables: false
   rules:
@@ -356,8 +357,6 @@ docker-release:
 
 notify-cpa-gate:
   extends: .release-downstream
-  stage: notify
-  needs: [upload]
   trigger:
     project: XiaoXi/cpa-gate
     branch: main
@@ -365,8 +364,6 @@ notify-cpa-gate:
 
 release-plugin-patch:
   extends: .release-downstream
-  stage: plugin
-  needs: [notify-cpa-gate]
   trigger:
     project: XiaoXi/cpa-plugin-keycordon
     branch: main

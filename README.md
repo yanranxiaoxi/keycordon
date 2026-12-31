@@ -234,7 +234,7 @@ git tag -a vX.Y.Z -F <release notes>
 git push origin vX.Y.Z
 ```
 
-Once the binaries are uploaded, GitLab rebuilds cpa-gate and waits for success before triggering the next plugin patch with the new SDK. Both use native downstream pipelines without a trigger token. See [release setup](docker/README.md).
+Once the binaries are uploaded, GitLab triggers the cpa-gate rebuild and the next plugin patch with the new SDK in parallel. Neither waits for the other. Both report their status to the release pipeline. See [release setup](docker/README.md).
 
 ### Maintenance cadence
 

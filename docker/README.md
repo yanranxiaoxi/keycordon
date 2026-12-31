@@ -148,7 +148,7 @@ docker run -v "$PWD/my-protocols:/etc/keycordon/protocols:ro" ...
 | `DOCKERHUB_USER` | Docker Hub 用户名，也作为镜像路径 `docker.io/<user>/keycordon` | Variable | 建议勾 | 否 |
 | `DOCKERHUB_PASSWORD` | Docker Hub 的 Access Token（**不是**账号密码；Settings → Security → New Access Token，权限 Read & Write） | Variable | 建议勾 | 是 |
 
-受保护的 `vX.Y.Z` 标签上传正式包后，GitLab 通过 `trigger:project`（`strategy: depend`）触发 `XiaoXi/cpa-gate` 的 `main`，等待它成功后再触发 `XiaoXi/cpa-plugin-keycordon` 的 `main`。两次都只传递核心标签和提交 SHA，不需要单独的触发令牌。核心 Docker 镜像独立构建；Nightly 不触发联动。
+受保护的 `vX.Y.Z` 标签上传正式包后，GitLab 通过 `trigger:project` 并行触发 `XiaoXi/cpa-gate` 和 `XiaoXi/cpa-plugin-keycordon` 的 `main`。两个触发作业都只依赖 `upload`，各自使用 `strategy: depend` 等待对应下游的结果。两者只传递核心标签和提交 SHA，不需要单独的触发令牌。核心 Docker 镜像独立构建；Nightly 不触发联动。
 
 发布者需要能在两个下游项目的受保护主分支运行流水线，并能推送插件主分支和 `v*` 标签。插件项目须允许本项目的 `CI_JOB_TOKEN` 推送代码；它不会递归启动新流水线。插件核对最新核心标签、升级 SDK 后递增自身 patch，使用原有 GitLab、GitHub 和插件注册表发布路径。若下游失败，从失败的作业重试，勿手工移动标签。
 

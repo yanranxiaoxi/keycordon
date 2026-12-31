@@ -217,7 +217,7 @@ git tag -a vX.Y.Z -F <版本说明>
 git push origin vX.Y.Z
 ```
 
-正式包上传后，GitLab 通过原生多项目流水线重建 cpa-gate，成功后再升级插件 SDK 并发布下一个补丁版本。无需触发令牌，详见 [发布配置](docker/README.md#ci-变量)。
+正式包上传后，GitLab 并行触发 cpa-gate 重建和插件补丁发布。两条下游流水线互不等待，各自向发布流水线报告结果。详见 [发布配置](docker/README.md#ci-变量)。
 
 ### 维护节奏
 
