@@ -234,9 +234,7 @@ git tag -a vX.Y.Z -F <release notes>
 git push origin vX.Y.Z
 ```
 
-The pipeline runs tests → builds 7 binaries → pushes them to the package registry → pushes
-images → triggers the cpa-gate rebuild. The last step needs `CPA_GATE_TRIGGER_TOKEN`; see
-[docker/README.md](docker/README.md#ci-variables).
+Once the binaries are uploaded, GitLab rebuilds cpa-gate and waits for success before triggering the next plugin patch with the new SDK. Both use native downstream pipelines without a trigger token. See [release setup](docker/README.md).
 
 ### Maintenance cadence
 

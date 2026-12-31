@@ -217,8 +217,7 @@ git tag -a vX.Y.Z -F <版本说明>
 git push origin vX.Y.Z
 ```
 
-流水线依次完成测试 → 7 平台二进制 → 推软件包仓库 → 推镜像 → 触发 cpa-gate 重建。
-最后一步需要配好 `CPA_GATE_TRIGGER_TOKEN`，见 [docker/README.md](docker/README.md#ci-变量)。
+正式包上传后，GitLab 通过原生多项目流水线重建 cpa-gate，成功后再升级插件 SDK 并发布下一个补丁版本。无需触发令牌，详见 [发布配置](docker/README.md#ci-变量)。
 
 ### 维护节奏
 
