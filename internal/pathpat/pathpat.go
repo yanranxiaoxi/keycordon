@@ -119,24 +119,15 @@ func parsePred(s string) (seg, error) {
 // Match reports whether the leaf at path matches. parents[i] is the
 // container that path[i] indexes into, as produced by jsonx.Walk.
 func (p *Pattern) Match(path []string, parents []*jsonx.Node, leaf *jsonx.Node) bool {
-	return p.match(0, 0, path, parents, leaf)
+	return p.match(0, 0, path, parents, leaf, false)
 }
 
 // MatchPrefix reports whether the pattern matches path or any ancestor of
 // path, so a pattern naming an object or array also covers its contents.
 func (p *Pattern) MatchPrefix(path []string, parents []*jsonx.Node, leaf *jsonx.Node) bool {
-	for n := len(path); n >= 0; n-- {
-		var node *jsonx.Node
-		if n == len(path) {
-			node = leaf
-		} else {
-			node = parents[n]
-		}
-		if p.match(0, 0, path[:n], parents[:n], node) {
-			return true
-		}
-	}
-	return false
+	// Accept at any depth instead of restarting at the root for every
+	// ancestor. nodeAt already resolves each predicate to that same ancestor.
+	return p.match(0, 0, path, parents, leaf, true)
 }
 
 func nodeAt(d int, parents []*jsonx.Node, leaf *jsonx.Node) *jsonx.Node {
@@ -146,17 +137,17 @@ func nodeAt(d int, parents []*jsonx.Node, leaf *jsonx.Node) *jsonx.Node {
 	return leaf
 }
 
-func (p *Pattern) match(si, d int, path []string, parents []*jsonx.Node, leaf *jsonx.Node) bool {
+func (p *Pattern) match(si, d int, path []string, parents []*jsonx.Node, leaf *jsonx.Node, prefix bool) bool {
 	if si == len(p.segs) {
-		return d == len(path)
+		return prefix || d == len(path)
 	}
-	sg := p.segs[si]
+	sg := &p.segs[si]
 	switch sg.kind {
 	case segPred:
-		return predOK(sg, nodeAt(d, parents, leaf)) && p.match(si+1, d, path, parents, leaf)
+		return predOK(*sg, nodeAt(d, parents, leaf)) && p.match(si+1, d, path, parents, leaf, prefix)
 	case segDeep:
 		for k := d; k <= len(path); k++ {
-			if p.match(si+1, k, path, parents, leaf) {
+			if p.match(si+1, k, path, parents, leaf, prefix) {
 				return true
 			}
 		}
@@ -180,7 +171,7 @@ func (p *Pattern) match(si, d int, path []string, parents []*jsonx.Node, leaf *j
 			return false
 		}
 	}
-	return p.match(si+1, d+1, path, parents, leaf)
+	return p.match(si+1, d+1, path, parents, leaf, prefix)
 }
 
 func predOK(sg seg, n *jsonx.Node) bool {

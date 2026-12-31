@@ -7,6 +7,7 @@
 package rewrite
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -117,6 +118,11 @@ func (u *unit) rawRange(cursors map[*jsonx.Node]*jsonx.RangeCursor, a, b int) (i
 	a += u.offset
 	b += u.offset
 	for _, l := range u.chain {
+		if !l.node.Escaped() {
+			a += l.node.Start + 1
+			b += l.node.Start + 1
+			continue
+		}
 		cur := cursors[l.node]
 		if cur == nil {
 			cur = &jsonx.RangeCursor{}
@@ -150,7 +156,7 @@ func (rw *Rewriter) JSON(ctx context.Context, a *protocol.Adapter, raw []byte, c
 		switch {
 		case !rw.InjectAlways && len(edits) == 0 && c.Len() == 0:
 			res.InjectReason = InjectNotNeeded
-		case strings.Contains(string(raw), InstructionMarker):
+		case bytes.Contains(raw, []byte(InstructionMarker)):
 			// An earlier turn already carried the notice: the client echoed
 			// it, or a second keycordon is in front of this one.
 			res.InjectReason = InjectPresent
@@ -191,6 +197,10 @@ func (rw *Rewriter) collect(a *protocol.Adapter, doc *jsonx.Doc, maxDepth int, r
 	var units []*unit
 	trust := !doc.DuplicateKeys
 	jsonx.Walk(doc.Root, func(path []string, n *jsonx.Node, parents []*jsonx.Node) {
+		// No inner string can be longer than its enclosing JSON string.
+		if len(n.Str) < rw.minLen() {
+			return
+		}
 		if a.Scan == protocol.ScanFields && !a.Fields.Match(path, parents, n) {
 			return
 		}
@@ -303,8 +313,12 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 	// 7.8). Its spans are frozen in the sent memo, so detection can be skipped
 	// for it entirely — an agent re-sends its whole history every turn, and
 	// that history is most of the request.
+	if len(units) == 0 {
+		return nil, ctx.Err()
+	}
 	spans := make([][]span, len(units))
-	frozen := make([]bool, len(units))
+	// -1: cached, 0: needs its own span pass, positive: prior index + 1.
+	source := make([]int, len(units))
 	var texts []string
 	// A unit over chunkMinSize goes to the detector as several overlapping
 	// slices: betterleaks gives one worker slot per text, so a single huge
@@ -313,27 +327,23 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 	var chunkSources []chunkSource
 	// Deduplicate only fresh detector inputs with identical field context.
 	// A known-only unit or a memo hit must never suppress a fresh scan.
-	type scanKey struct{ prefix, text string }
-	first := make(map[scanKey]int)
-	duplicate := make(map[int]int)
+	var first scanIndex
 
 	for i, u := range units {
 		if f, ok := rw.Sent.Get(c.ID(), rw.Upstream, u.prefix, u.text); ok {
-			spans[i], frozen[i] = fromVaultSpans(f), true
+			spans[i], source[i] = fromVaultSpans(f), -1
 			res.Frozen++
 			continue
 		}
 		if u.known {
 			continue
 		}
-		key := scanKey{u.prefix, u.text}
-		if prior, ok := first[key]; ok {
-			duplicate[i] = prior
+		if prior := first.lookup(units, i); prior != i {
+			source[i] = prior + 1
 			res.DeduplicatedUnits++
 			res.DeduplicatedBytes += len(u.text)
 			continue
 		}
-		first[key] = i
 		res.observeUnit(u)
 		parts, split := rw.plan(u)
 		if !split {
@@ -349,12 +359,13 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 		texts = append(texts, u.prefix+u.text)
 		chunkSources = append(chunkSources, chunkSource{unit: i})
 	}
-	found := make([][]detector.Hit, len(units))
+	var found [][]detector.Hit
 	res.observeTexts(texts)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if len(texts) > 0 {
+		found = make([][]detector.Hit, len(units))
 		hits, err := rw.Detector.Scan(ctx, texts)
 		if err != nil {
 			return nil, fmt.Errorf("detector: %w", err)
@@ -377,14 +388,18 @@ func (rw *Rewriter) replace(ctx context.Context, units []*unit, c *vault.Caller,
 	// rebuilding that index per unit is quadratic in the number of secrets
 	// (1000 keys took 1.8 s instead of 6 ms).
 	for i, u := range units {
-		if frozen[i] {
+		if source[i] < 0 {
 			continue
 		}
-		if prior, ok := duplicate[i]; ok {
-			spans[i] = spans[prior]
+		if source[i] > 0 {
+			spans[i] = spans[source[i]-1]
 			continue
 		}
-		spans[i] = rw.spans(u, found[i], c)
+		var hits []detector.Hit
+		if found != nil {
+			hits = found[i]
+		}
+		spans[i] = rw.spans(u, hits, c)
 	}
 	var edits []jsonx.Edit
 	cursors := make(map[*jsonx.Node]*jsonx.RangeCursor)
