@@ -1,7 +1,7 @@
 // Copyright 2026 XiaoXi <admin@soraharu.com>
 // SPDX-License-Identifier: Apache-2.0
 
-// Package sdk embeds Keycordon's JSON protection without starting a proxy.
+// Package sdk embeds KeyCordon's JSON protection without starting a proxy.
 package sdk
 
 import (
